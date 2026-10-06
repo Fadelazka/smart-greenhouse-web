@@ -5,7 +5,8 @@ import {
   type ConfigInput,
 } from '../config/schemas.js';
 import { DEFAULT_THRESHOLDS } from '../types/mqtt.js';
-import { getActor, requireAuth, requireRole } from '../middleware/auth.js';
+import { getActor, requireAuth } from '../middleware/auth.js';
+import { requireAdmin } from '../middleware/requireAdmin.js';
 import { validateBody } from '../middleware/validate.js';
 import { publishConfigToDevice } from '../mqtt/handlers.js';
 import { getCalibration, getThresholds } from '../services/alert.service.js';
@@ -51,7 +52,7 @@ settingsRouter.put('/thresholds', validateBody(thresholdsUpdateSchema), async (r
 /** Kalibrasi hanya admin. */
 settingsRouter.put(
   '/calibration',
-  requireRole('admin'),
+requireAdmin(),
   validateBody(calibrationUpdateSchema),
   async (req, res) => {
     const { calibration } = req.body as { calibration: Calibration };
@@ -76,14 +77,15 @@ settingsRouter.put(
   },
 );
 
-settingsRouter.get('/users', requireRole('admin'), async (_req, res) => {
+settingsRouter.get('/users', requireAdmin(), async (_req, res) => {
   const users = await db.listUsers();
+
+  // Field `demoAccounts` dihapus. Akun demo dulu dikirim ke browser dalam
+  // bentuk plaintext, jadi siapa pun yang bisa membuka halaman Pengaturan
+  // sebagai admin punya daftar password yang bisa dipakai login dari mana saja.
+  // Kredensial tidak pernah boleh keluar dari backend lewat endpoint mana pun.
   res.json({
     users,
-    demoAccounts: [
-      { email: 'admin@greenhouse.local', password: 'admin123', role: 'admin' },
-      { email: 'operator@greenhouse.local', password: 'operator123', role: 'operator' },
-    ],
     defaults: DEFAULT_THRESHOLDS as unknown as ConfigInput['thresholds'],
   });
 });

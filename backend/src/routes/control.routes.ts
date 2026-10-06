@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { actuatorControlSchema, modeSchema } from '../config/schemas.js';
-import { getActor, requireAuth, requireRole } from '../middleware/auth.js';
+import { getActor, requireAuth } from '../middleware/auth.js';
+import { requireAdmin } from '../middleware/requireAdmin.js';
 import { validateBody } from '../middleware/validate.js';
 import { publishCmdToDevice } from '../mqtt/handlers.js';
 import { broadcast } from '../realtime/socket.js';
@@ -18,8 +19,12 @@ controlRouter.use(requireAuth);
 const ACTUATOR_LABEL = { pump: 'Pompa air', fan: 'Kipas', light: 'Lampu grow' } as const;
 const STATE_LABEL = { on: 'dinyalakan', off: 'dimatikan', auto: 'dikembalikan ke mode auto' } as const;
 
+// Kontrol aktuator dan mode device WAJIB admin. Menyalakan pompa atau kipas
+// mengubah kondisi tanaman sungguhan, jadi operator hanya boleh melihat
+// status dan log, bukan mengubah perangkat.
 controlRouter.post(
   '/actuator',
+  requireAdmin(),
   validateBody(actuatorControlSchema),
   async (req, res) => {
     const { actuator, state, overrideSeconds } = req.body as {
@@ -60,7 +65,7 @@ controlRouter.post(
   },
 );
 
-controlRouter.post('/mode', validateBody(modeSchema), async (req, res) => {
+controlRouter.post('/mode', requireAdmin(), validateBody(modeSchema), async (req, res) => {
   const { mode } = req.body as { mode: 'auto' | 'manual' };
   const actor = getActor(req);
 
@@ -79,7 +84,7 @@ controlRouter.post('/mode', validateBody(modeSchema), async (req, res) => {
 });
 
 /** Restart hanya untuk admin. */
-controlRouter.post('/restart', requireRole('admin'), async (req, res) => {
+controlRouter.post('/restart', requireAdmin(), async (req, res) => {
   const actor = getActor(req);
 
   publishCmdToDevice({

@@ -75,6 +75,18 @@ export function requireRole(role: UserRole) {
   };
 }
 
+/**
+ * Kurzform untuk `requireRole('admin')`.
+ *
+ * Sengaja bukan middleware mandiri: ia harus dieksekusi setelah `requireAuth`,
+ * jadi bentuknya tetap sebuah factory function. Yang dipindahkan ke file
+ * terpisah hanya penamaannya, supaya call site terbaca sebagai
+ * `requireAdmin` alih-alih `requireRole('admin')` di mana-mana.
+ */
+export function requireAdmin() {
+  return requireRole('admin');
+}
+
 export function getActor(req: Request): string {
   return req.auth?.user.email ?? 'anonymous';
 }

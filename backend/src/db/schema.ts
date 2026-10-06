@@ -19,6 +19,15 @@ import {
  * karena Drizzle tidak punya DSL untuk itu.
  */
 
+/**
+ * Reset password lewat token.
+ *
+ * `resetTokenHash` menyimpan SHA-256 dari token, bukan token mentah: kalau
+ * tabel bocor, token yang sudah dicetak ke log tidak langsung bisa dipakai
+ * karena pencocokan dilakukan di service terhadap hash. `resetTokenExpiry`
+ * membuat token invalid tanpa perlu job pembersih, dan hash-nya diindeks karena
+ * hanya di satu tempat token ini dicari.
+ */
 export const users = pgTable(
   'users',
   {
@@ -27,9 +36,14 @@ export const users = pgTable(
     email: text('email').notNull(),
     passwordHash: text('password_hash').notNull(),
     role: text('role').notNull().default('operator'),
+    resetTokenHash: text('reset_token_hash'),
+    resetTokenExpiry: timestamp('reset_token_expiry', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [uniqueIndex('users_email_idx').on(t.email)],
+  (t) => [
+    uniqueIndex('users_email_idx').on(t.email),
+    index('users_reset_token_hash_idx').on(t.resetTokenHash),
+  ],
 );
 
 export const sensorReadings = pgTable(

@@ -58,6 +58,8 @@ export type UserRow = {
   email: string;
   passwordHash: string;
   role: string;
+  resetTokenHash: string | null;
+  resetTokenExpiry: Date | null;
 };
 
 type FallbackData = {
@@ -65,13 +67,24 @@ type FallbackData = {
   alerts: AlertRow[];
   activityLogs: ActivityRow[];
   settings: SettingRow[];
+  users: UserRow[];
 };
 
 const MAX_FALLBACK_READINGS = 5000;
 const MAX_FALLBACK_ACTIVITY = 1000;
 
+/**
+ * Semua operasi user mengbandingkan email dalam bentuk huruf kecil. Email
+ * sebenarnya case-insensitive pada domain tapi tidak pada bagian lokal, jadi
+ * normalisasi di satu fungsi mencegah `Admin@Greenhouse.com` dan
+ * `admin@greenhouse.com` berakhir menjadi dua akun berbeda.
+ */
+function normalizeEmail(email: string): string {
+  return email.trim().toLowerCase();
+}
+
 function emptyFallback(): FallbackData {
-  return { sensorReadings: [], alerts: [], activityLogs: [], settings: [] };
+  return { sensorReadings: [], alerts: [], activityLogs: [], settings: [], users: [] };
 }
 
 let fallbackState: FallbackData = emptyFallback();
@@ -80,11 +93,21 @@ function loadFallback(): FallbackData {
   try {
     if (!fs.existsSync(FALLBACK_FILE)) return emptyFallback();
     const parsed = JSON.parse(fs.readFileSync(FALLBACK_FILE, 'utf8')) as Partial<FallbackData>;
+
+    // Tanggal kembali jadi string setelah JSON.parse, jadi harus di-revive di
+    // sini. Tanpa ini, perbandingan expiry di service akan membandingkan string
+    // dengan Date dan selalu dianggap kedaluwarsa.
+    const users = (parsed.users ?? []).map((u) => ({
+      ...u,
+      resetTokenExpiry: u.resetTokenExpiry ? new Date(u.resetTokenExpiry) : null,
+    }));
+
     return {
       sensorReadings: parsed.sensorReadings ?? [],
       alerts: parsed.alerts ?? [],
       activityLogs: parsed.activityLogs ?? [],
       settings: parsed.settings ?? [],
+      users,
     };
   } catch (error) {
     log.warn('gagal baca file fallback, mulai dari kosong', error);
@@ -513,20 +536,57 @@ class Database {
 
   // ---------- users ----------
 
+  /**
+   * Email dinormalkan ke huruf kecil di satu tempat (`normalizeEmail`) supaya
+   * lookup tidak pernah gagal hanya karena beda kapitalisasi, dan supaya
+   * unique index di PostgreSQL tidak ditembus oleh `A@a.com` vs `a@a.com`.
+   */
   async findUserByEmail(email: string): Promise<UserRow | null> {
-    if (this.usingFallback) return null;
+    const normalized = normalizeEmail(email);
+
+    if (this.usingFallback) {
+      return fallbackState.users.find((u) => normalizeEmail(u.email) === normalized) ?? null;
+    }
 
     const rows = await this.orm
       .select()
       .from(schema.users)
-      .where(eq(schema.users.email, email.toLowerCase()))
+      .where(eq(schema.users.email, normalized))
       .limit(1);
 
     return rows[0] ?? null;
   }
 
-  async listUsers(): Promise<Array<Omit<UserRow, 'passwordHash'>>> {
-    if (this.usingFallback) return [];
+  /**
+   * Cari user berdasarkan hash token reset. Dipakai service untuk verifikasi
+   * token tanpa perlu mengambil semua user ke memori.
+   */
+  async findUserByResetTokenHash(tokenHash: string): Promise<UserRow | null> {
+    if (this.usingFallback) {
+      return fallbackState.users.find((u) => u.resetTokenHash === tokenHash) ?? null;
+    }
+
+    const rows = await this.orm
+      .select()
+      .from(schema.users)
+      .where(eq(schema.users.resetTokenHash, tokenHash))
+      .limit(1);
+
+    return rows[0] ?? null;
+  }
+
+  async listUsers(): Promise<Array<Omit<UserRow, 'passwordHash' | 'resetTokenHash'>>> {
+    if (this.usingFallback) {
+      return [...fallbackState.users]
+        .sort((a, b) => a.email.localeCompare(b.email))
+        .map((u) => ({
+          id: u.id,
+          name: u.name,
+          email: u.email,
+          role: u.role,
+          resetTokenExpiry: u.resetTokenExpiry,
+        }));
+    }
 
     const rows = await this.orm
       .select({
@@ -534,6 +594,7 @@ class Database {
         name: schema.users.name,
         email: schema.users.email,
         role: schema.users.role,
+        resetTokenExpiry: schema.users.resetTokenExpiry,
       })
       .from(schema.users);
 
@@ -541,8 +602,21 @@ class Database {
   }
 
   async insertUser(row: { name: string; email: string; passwordHash: string; role: string }): Promise<void> {
+    const email = normalizeEmail(row.email);
+
     if (this.usingFallback) {
-      log.warn('mode in-memory tidak bisa menyimpan user - jalankan db:setup dengan SUPABASE_DB_URL');
+      const existing = fallbackState.users.find((u) => normalizeEmail(u.email) === email);
+      if (existing) return;
+      fallbackState.users.push({
+        id: crypto.randomUUID(),
+        name: row.name,
+        email,
+        passwordHash: row.passwordHash,
+        role: row.role,
+        resetTokenHash: null,
+        resetTokenExpiry: null,
+      });
+      scheduleFlush();
       return;
     }
 
@@ -550,11 +624,92 @@ class Database {
       .insert(schema.users)
       .values({
         name: row.name,
-        email: row.email.toLowerCase(),
+        email,
         passwordHash: row.passwordHash,
         role: row.role,
       })
       .onConflictDoNothing();
+  }
+
+  async updateUserPassword(email: string, passwordHash: string): Promise<void> {
+    const normalized = normalizeEmail(email);
+
+    if (this.usingFallback) {
+      const user = fallbackState.users.find((u) => normalizeEmail(u.email) === normalized);
+      if (!user) return;
+      user.passwordHash = passwordHash;
+      // Reset password sekaligus membatalkan token yang masih hidup, supaya link
+      // lama tidak bisa dipakai untuk menimpa password yang baru saja diganti.
+      user.resetTokenHash = null;
+      user.resetTokenExpiry = null;
+      scheduleFlush();
+      return;
+    }
+
+    await this.orm
+      .update(schema.users)
+      .set({ passwordHash, resetTokenHash: null, resetTokenExpiry: null })
+      .where(eq(schema.users.email, normalized));
+  }
+
+  async setUserResetToken(email: string, tokenHash: string, expiry: Date): Promise<void> {
+    const normalized = normalizeEmail(email);
+
+    if (this.usingFallback) {
+      const user = fallbackState.users.find((u) => normalizeEmail(u.email) === normalized);
+      if (!user) return;
+      user.resetTokenHash = tokenHash;
+      user.resetTokenExpiry = expiry;
+      scheduleFlush();
+      return;
+    }
+
+    await this.orm
+      .update(schema.users)
+      .set({ resetTokenHash: tokenHash, resetTokenExpiry: expiry })
+      .where(eq(schema.users.email, normalized));
+  }
+
+  async clearUserResetToken(email: string): Promise<void> {
+    const normalized = normalizeEmail(email);
+
+    if (this.usingFallback) {
+      const user = fallbackState.users.find((u) => normalizeEmail(u.email) === normalized);
+      if (!user) return;
+      user.resetTokenHash = null;
+      user.resetTokenExpiry = null;
+      scheduleFlush();
+      return;
+    }
+
+    await this.orm
+      .update(schema.users)
+      .set({ resetTokenHash: null, resetTokenExpiry: null })
+      .where(eq(schema.users.email, normalized));
+  }
+
+  /**
+   * Hapus user berdasarkan daftar email, dipakai seed untuk membuang akun demo
+   * lama. Sengaja tidak memakai `LIKE`: seed harus deterministik.
+   */
+  async deleteUsersByEmail(emails: string[]): Promise<number> {
+    const targets = emails.map(normalizeEmail);
+    if (targets.length === 0) return 0;
+
+    if (this.usingFallback) {
+      const before = fallbackState.users.length;
+      fallbackState.users = fallbackState.users.filter((u) => !targets.includes(normalizeEmail(u.email)));
+      const removed = before - fallbackState.users.length;
+      if (removed > 0) scheduleFlush();
+      return removed;
+    }
+
+    let removed = 0;
+    for (const email of targets) {
+      const result = await this.orm.delete(schema.users).where(eq(schema.users.email, email));
+      removed += result.rowCount ?? 0;
+    }
+    return removed;
   }
 
   async close(): Promise<void> {

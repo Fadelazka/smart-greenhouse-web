@@ -60,8 +60,70 @@ export const configSchema = z.object({
 
 export const loginSchema = z.object({
   email: z.string().email('format email tidak valid'),
-  password: z.string().min(6, 'password minimal 6 karakter').max(128),
+  password: z.string().min(1, 'password wajib diisi').max(128),
 });
+
+/**
+ * Aturan password untuk akun baru.
+ *
+ * Minimal 8 karakter dengan huruf besar dan angka. Ini lebih longgar dari
+ * anjuran NIST (minimal 12 tanpa wajib komposisi), tapi tugas ini menetapkan
+ * minimal 8, dan komposisi ditambahkan karena satu-satunya akun yang pasti ada
+ * di sistem - `admin123` - memang tidak punya huruf besar. Konsistensi dengan
+ * aturan itu lebih penting daripada idealisasi.
+ *
+ * `refine` dipakai untuk huruf besar agar pesan errornya menyebut batasannya,
+ * bukan "regex tidak cocok".
+ */
+const PASSWORD_MIN = 8;
+
+export const registerSchema = z
+  .object({
+    name: z.string().trim().min(2, 'nama minimal 2 karakter').max(80, 'nama maksimal 80 karakter'),
+    email: z.string().trim().email('format email tidak valid'),
+    password: z.string().min(PASSWORD_MIN, `password minimal ${PASSWORD_MIN} karakter`).max(128),
+  })
+  .refine((v) => /[A-Z]/.test(v.password), {
+    message: 'password harus mengandung minimal satu huruf besar',
+    path: ['password'],
+  })
+  .refine((v) => /\d/.test(v.password), {
+    message: 'password harus mengandung minimal satu angka',
+    path: ['password'],
+  });
+
+export const forgotPasswordSchema = z.object({
+  email: z.string().trim().email('format email tidak valid'),
+});
+
+export const resetPasswordSchema = z.object({
+  token: z.string().min(1, 'token wajib diisi'),
+  password: z
+    .string()
+    .min(PASSWORD_MIN, `password minimal ${PASSWORD_MIN} karakter`)
+    .max(128),
+});
+
+/**
+ * Konfirmasi password untuk form reset.
+ *
+ * `confirmPassword` hanya dipakai di sisi form, jadi schema ini terpisah dari
+ * `resetPasswordSchema`: kalau ikut di schema utama, service akan menerima
+ * field yang tidak pernah dibutuhkannya.
+ */
+export const resetPasswordConfirmSchema = z
+  .object({
+    token: z.string().min(1, 'token wajib diisi'),
+    password: z
+      .string()
+      .min(PASSWORD_MIN, `password minimal ${PASSWORD_MIN} karakter`)
+      .max(128),
+    confirmPassword: z.string().min(1, 'konfirmasi password wajib diisi'),
+  })
+  .refine((v) => v.password === v.confirmPassword, {
+    message: 'konfirmasi password tidak sama',
+    path: ['confirmPassword'],
+  });
 
 export const historyQuerySchema = z.object({
   range: z.enum(['1h', '6h', '24h', '7d']).default('24h'),
@@ -69,7 +131,7 @@ export const historyQuerySchema = z.object({
   /**
    * Geser jendela waktu ke belakang sebanyak N kali panjang range.
    *
-   * `offset=0` (default) berarti "sekarang sampai.range lalu". `offset=1`
+   * `offset=0` (default) berarti "sekarang sampai batas range lalu". `offset=1`
    * berarti "satu range sebelumnya", jadi dua rentang dengan panjang sama bisa
    * dibandingkan tanpa query kedua. Dibatasi 30 supaya tidak bisa meminta
    * jendela yang secara efektif tidak ada datanya.

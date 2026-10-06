@@ -1,10 +1,24 @@
 import { Router } from 'express';
-import bcrypt from 'bcryptjs';
-import { loginSchema } from '../config/schemas.js';
+import {
+  forgotPasswordSchema,
+  loginSchema,
+  registerSchema,
+  resetPasswordSchema,
+} from '../config/schemas.js';
+import { env } from '../config/env.js';
 import { db } from '../db/client.js';
 import { requireAuth, signToken } from '../middleware/auth.js';
+import { rateLimitAuth } from '../middleware/rateLimit.js';
 import { validateBody } from '../middleware/validate.js';
-import type { PublicUser, UserRole } from '../types/mqtt.js';
+import {
+  AuthError,
+  authenticate,
+  createResetTicket,
+  registerUser,
+  resetPassword,
+  toPublicUser,
+} from '../services/auth.service.js';
+import type { PublicUser } from '../types/mqtt.js';
 import { createLogger } from '../utils/logger.js';
 
 const log = createLogger('auth');
@@ -12,68 +26,21 @@ const log = createLogger('auth');
 export const authRouter = Router();
 
 /**
- * Login dev - menerima kredensial hardcoded.
- * Ini hanya untuk tahap awal: frontend belum butuh DB untuk masuk dashboard.
- * Seed user sungguhan (bcrypt + Supabase) disiapkan di src/db/seed.ts.
+ * Pesan generik untuk register: apa pun yang terjadi setelah email diambil
+ * dari body, respons tetap sama supaya email terdaftar tidak bisa dipakai
+ * untuk memetakan akun yang ada.
  */
-const DEMO_USERS: Record<string, { password: string; user: PublicUser }> = {
-  'admin@greenhouse.local': {
-    password: 'admin123',
-    user: { id: 'demo-admin', name: 'Pak Rudi (Admin)', email: 'admin@greenhouse.local', role: 'admin' },
-  },
-  'operator@greenhouse.local': {
-    password: 'operator123',
-    user: {
-      id: 'demo-operator',
-      name: 'Dimas (Operator)',
-      email: 'operator@greenhouse.local',
-      role: 'operator',
-    },
-  },
-};
+const REGISTER_DONE = 'Pendaftaran berhasil. Silakan login.';
 
-authRouter.post(
-  '/login',
-  validateBody(loginSchema),
-  async (req, res) => {
-    const { email, password } = req.body as { email: string; password: string };
+/** Pesan tunggal untuk forgot-password, dipakai baik untuk email ada maupun tidak. */
+const FORGOT_DONE =
+  'Jika email terdaftar, link reset password sudah dibuat. Cek output backend untuk tautannya.';
 
-    // Coba database dulu (user sungguhan), lalu fallback ke user demo.
-    const dbUser = await db.findUserByEmail(email);
-    let user: PublicUser;
+authRouter.post('/login', validateBody(loginSchema), async (req, res) => {
+  const { email, password } = req.body as { email: string; password: string };
 
-    if (dbUser) {
-      const ok = await bcrypt.compare(password, dbUser.passwordHash);
-      if (!ok) {
-        await db.insertActivity({
-          time: new Date(),
-          type: 'login',
-          actor: email,
-          message: 'Percobaan login gagal: kata sandi salah',
-        });
-        res.status(401).json({ error: 'Email atau kata sandi salah.' });
-        return;
-      }
-      user = {
-        id: dbUser.id,
-        name: dbUser.name,
-        email: dbUser.email,
-        role: dbUser.role as UserRole,
-      };
-    } else {
-      const demo = DEMO_USERS[email.toLowerCase()];
-      if (!demo || demo.password !== password) {
-        await db.insertActivity({
-          time: new Date(),
-          type: 'login',
-          actor: email,
-          message: 'Percobaan login gagal: email atau kata sandi salah',
-        });
-        res.status(401).json({ error: 'Email atau kata sandi salah.' });
-        return;
-      }
-      user = demo.user;
-    }
+  try {
+    const user = await authenticate(email, password);
 
     await db.insertActivity({
       time: new Date(),
@@ -83,8 +50,135 @@ authRouter.post(
     });
 
     log.info(`login: ${user.email} (${user.role})`);
-
     res.json({ token: signToken(user), user });
+  } catch (error) {
+    if (!(error instanceof AuthError)) throw error;
+
+    await db.insertActivity({
+      time: new Date(),
+      type: 'login',
+      actor: email,
+      message: 'Percobaan login gagal: email atau kata sandi salah',
+    });
+
+    res.status(error.status).json({ error: error.message });
+  }
+});
+
+/**
+ * Registrasi akun baru.
+ *
+ * Rate limited karena endpoint ini melakukan bcrypt hash per request - tanpa
+ * batas, siapa pun bisa memaksa server melakukan hash terus-menerus. Role
+ * selalu `operator`; lihat `registerUser` di service.
+ */
+authRouter.post(
+  '/register',
+  rateLimitAuth({ name: 'register' }),
+  validateBody(registerSchema),
+  async (req, res) => {
+    const { name, email, password } = req.body as { name: string; email: string; password: string };
+
+    try {
+      const user = await registerUser({ name, email, password });
+
+      await db.insertActivity({
+        time: new Date(),
+        type: 'register',
+        actor: user.email,
+        message: `${user.name} mendaftar akun baru`,
+      });
+
+      log.info(`register: ${user.email} (${user.role})`);
+
+      // 201 + token: pendaftaran langsung masuk ke sesi, jadi user tidak perlu
+      // mengetik password kedua kali.
+      res.status(201).json({ token: signToken(user), user, message: REGISTER_DONE });
+    } catch (error) {
+      if (!(error instanceof AuthError)) throw error;
+
+      if (error.status === 409) {
+        await db.insertActivity({
+          time: new Date(),
+          type: 'register',
+          actor: email,
+          message: 'Pendaftaran ditolak: email sudah terdaftar',
+        });
+      }
+
+      res.status(error.status).json({ error: error.message });
+    }
+  },
+);
+
+/**
+ * Minta link reset password.
+ *
+ * Rate limited dengan alasan yang sama seperti register, ditambah untuk
+ * melindungi endpoint ini dari dipakai memetakan email terdaftar.
+ *
+ * Token dicetak ke console backend, bukan dikirim lewat email: belum ada
+ * konfigurasi SMTP di project ini. Nomor 6 (tombol reset di halaman Login)
+ * akan mengambil tautan dari sini sampai integrasi email tersedia.
+ */
+authRouter.post(
+  '/forgot-password',
+  rateLimitAuth({ name: 'forgot-password' }),
+  validateBody(forgotPasswordSchema),
+  async (req, res) => {
+    const { email } = req.body as { email: string };
+
+    const ticket = await createResetTicket(email);
+
+    if (ticket) {
+      // Panjang token (64 karakter hex dari 32 byte) sengaja tidak ikut
+      // dicetak; hanya hash-nya yang berguna untuk pencocokan.
+      log.info('='.repeat(72));
+      log.info('RESET PASSWORD (belum ada integrasi email - ambil tautan di bawah)');
+      log.info(`  email : ${ticket.email}`);
+      log.info(`  token : ${ticket.token}`);
+      log.info(`  berlaku sampai: ${ticket.expiresAt.toISOString()}`);
+      log.info(`  tautan: ${env.APP_URL}/reset-password?token=${ticket.token}`);
+      log.info('='.repeat(72));
+    } else {
+      log.info(`reset password diminta untuk email tidak terdaftar: ${email}`);
+    }
+
+    // Respons sama persis dalam kedua kasus.
+    res.json({ message: FORGOT_DONE });
+  },
+);
+
+/**
+ * Tukar token dengan password baru.
+ *
+ * Rate limited supaya token yang sudah bocor (mis. dari log) tidak bisa
+ * dicoba berulang-ulang. Setelah berhasil, token langsung dihapus oleh
+ * `resetPassword` sehingga hanya bisa dipakai sekali.
+ */
+authRouter.post(
+  '/reset-password',
+  rateLimitAuth({ name: 'reset-password' }),
+  validateBody(resetPasswordSchema),
+  async (req, res) => {
+    const { token, password } = req.body as { token: string; password: string };
+
+    try {
+      const email = await resetPassword(token, password);
+
+      await db.insertActivity({
+        time: new Date(),
+        type: 'password_reset',
+        actor: email,
+        message: `${email} mengganti password lewat reset link`,
+      });
+
+      log.info(`reset password berhasil: ${email}`);
+      res.json({ message: 'Password berhasil diganti. Silakan login.' });
+    } catch (error) {
+      if (!(error instanceof AuthError)) throw error;
+      res.status(error.status).json({ error: error.message });
+    }
   },
 );
 
@@ -94,29 +188,23 @@ authRouter.post(
  * Endpoint ini dipakai frontend untuk memulihkan sesi setelah reload: token
  * disimpan di localStorage, jadi begitu halaman dimuat ulang kita perlu tahu
  * apakah token itu masih valid, nama siapa yang dipakai, dan role-nya apa
- * (role menentukan apakah tombol kalibrasi/restart tampil).
+ * (role menentukan kontrol mana yang tampil).
  *
- * Sebelumnya endpoint ini cuma menebak "ada header Bearer atau tidak" dan
- * selalu balas 200 - sehingga token sampah seperti "Bearer ngawur" ikut
- * dianggap sah. Sekarang token benar-benar diverifikasi, dan kalau DB tersedia
- * profil disegarkan dari sana agar nama/role terbaru yang dipakai.
+ * Token diverifikasi sungguhan, bukan sekadar "ada header Bearer atau tidak" -
+ * kalau tidak, token sampah seperti "Bearer ngawur" ikut dianggap sah.
+ * Profil selalu disegarkan dari database supaya perubahan nama atau role
+ * langsung tercermin tanpa perlu login ulang.
  */
 authRouter.get('/me', requireAuth, async (req, res) => {
   const authUser = req.auth!.user;
 
-  // Akun demo tidak ada di DB, jadi hasil verifikasi token sudah yang benar.
   const dbUser = await db.findUserByEmail(authUser.email);
   if (!dbUser) {
-    res.json({ user: authUser });
+    // Akun sudah dihapus sementara token-nya masih hidup. Menolak di sini
+    // memaksa frontend logout, karena memang tidak ada lagi yang bisa diakses.
+    res.status(401).json({ error: 'Akun tidak ditemukan. Silakan login kembali.' });
     return;
   }
 
-  res.json({
-    user: {
-      id: dbUser.id,
-      name: dbUser.name,
-      email: dbUser.email,
-      role: dbUser.role as UserRole,
-    } satisfies PublicUser,
-  });
+  res.json({ user: toPublicUser(dbUser) satisfies PublicUser });
 });

@@ -20,8 +20,21 @@ const SQL_STATEMENTS = [
      email text NOT NULL UNIQUE,
      password_hash text NOT NULL,
      role text NOT NULL DEFAULT 'operator',
+     reset_token_hash text,
+     reset_token_expiry timestamptz,
      created_at timestamptz NOT NULL DEFAULT now()
    )`,
+
+  // Kolom reset ditambahkan terpisah dari CREATE TABLE di atas karena tabel
+  // `users` bisa sudah ada dari versi lama yang belum punya kolom ini.
+  // `ADD COLUMN IF NOT EXISTS` membuat db:setup aman dijalankan berulang.
+  `ALTER TABLE users ADD COLUMN IF NOT EXISTS reset_token_hash text`,
+  `ALTER TABLE users ADD COLUMN IF NOT EXISTS reset_token_expiry timestamptz`,
+  `CREATE INDEX IF NOT EXISTS users_reset_token_hash_idx ON users (reset_token_hash)`,
+
+  // Email selalu ditulis sudah huruf kecil oleh `normalizeEmail` di client.ts,
+  // jadi unique index bawaan tabel sudah cukup. Kolom sisa dinormalkan di satu
+  // tempat supaya tidak ada akun ganda beda kapitalisasi.
 
   `CREATE TABLE IF NOT EXISTS sensor_readings (
      id uuid NOT NULL,

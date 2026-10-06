@@ -16,8 +16,21 @@ const envSchema = z.object({
   SUPABASE_SERVICE_KEY: z.string().default(''),
   SUPABASE_DB_URL: z.string().default(''),
 
+  /**
+   * Origin frontend, dipakai untuk mencetak tautan reset password ke console.
+   * Tidak pernah dipakai untuk redirect - reset password menjawab dengan JSON,
+   * bukan 302, supaya tidak ada yang bisa dijadikan amplifier open redirect.
+   */
+  APP_URL: z.string().default('http://localhost:5173'),
+
   JWT_SECRET: z.string().min(16, 'JWT_SECRET minimal 16 karakter').default('dev-only-secret-change-me-please'),
-  JWT_EXPIRES_IN: z.string().default('12h'),
+
+  /**
+   * Masa berlaku token sesi. `7d` karena greenhouse dipakai sebagai dashboard
+   * sepanjang hari: memaksa login ulang tiap 12 jam hanya menambah friksi,
+   * dan token bisa dicabut dari sisi server kapan saja lewat daftar revoke.
+   */
+  JWT_EXPIRES_IN: z.string().default('7d'),
 
   MQTT_BROKER_ENABLED: z
     .string()

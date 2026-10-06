@@ -3,6 +3,7 @@ import cors from 'cors';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import { env } from './config/env.js';
 import { db } from './db/client.js';
+import { seedAdminUser } from './db/seed.js';
 import { startMqttBroker, stopMqttBroker } from './mqtt/broker.js';
 import { connectMqttClient, disconnectMqttClient } from './mqtt/handlers.js';
 import { closeSocket, setupSocket } from './realtime/socket.js';
@@ -84,6 +85,15 @@ app.use((req: Request, res: Response) => {
 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 app.use((error: Error, _req: Request, res: Response, _next: NextFunction) => {
+  // JSON rusak adalah kesalahan client, bukan kegagalan server. Tanpa cabang
+  // ini, `express.json()` melempar SyntaxError yang berakhir sebagai 500 dan
+  // menyamar seperti bug backend.
+  if (error instanceof SyntaxError && 'body' in error) {
+    log.warn('body JSON tidak valid');
+    res.status(400).json({ error: 'Format JSON tidak valid.' });
+    return;
+  }
+
   log.error('unhandled error', error.message);
   res.status(500).json({ error: 'Terjadi kesalahan di server.' });
 });
@@ -97,6 +107,25 @@ httpServer.listen(env.PORT, () => {
   log.info(`HTTP + Socket.io siap di http://localhost:${env.PORT}`);
   connectMqttClient();
 });
+
+/**
+ * Pastikan admin default ada sebelum request pertama dilayani.
+ *
+ * Alasannya: `SUPABASE_DB_URL` sengaja boleh kosong (mode in-memory), dan
+ * sebelumnya login hanya bisa lewat daftar user hardcoded di route. Setelah
+ * daftar itu dihapus, mode in-memory butuh akun yang benar-benar tersimpan -
+ * dan `npm run db:seed` tidak selalu dijalankan developer sebelum `dev`.
+ *
+ * Idempoten, jadi aman dipanggil di start berikutnya. Kegagalan tidak
+ * mematikan server: tanpa database pun login user yang sudah ada tetap jalan,
+ * hanya akun default yang belum dibuat.
+ */
+void seedAdminUser()
+  .then(() => log.info('bootstrap admin default selesai'))
+  .catch((error: unknown) => {
+    const message = error instanceof Error ? error.message : String(error);
+    log.warn(`bootstrap admin default gagal: ${message}. Jalankan npm run db:seed secara manual.`);
+  });
 
 async function shutdown(signal: string): Promise<void> {
   log.info(`${signal} diterima, menutup dengan rapi...`);
