@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import {
+  changePasswordSchema,
   forgotPasswordSchema,
   loginSchema,
   registerSchema,
@@ -13,6 +14,7 @@ import { validateBody } from '../middleware/validate.js';
 import {
   AuthError,
   authenticate,
+  changePassword,
   createResetTicket,
   registerUser,
   resetPassword,
@@ -175,6 +177,48 @@ authRouter.post(
 
       log.info(`reset password berhasil: ${email}`);
       res.json({ message: 'Password berhasil diganti. Silakan login.' });
+    } catch (error) {
+      if (!(error instanceof AuthError)) throw error;
+      res.status(error.status).json({ error: error.message });
+    }
+  },
+);
+
+/**
+ * Ganti password sendiri.
+ *
+ * Berbeda dengan `/reset-password` yang berjalan lewat token email, endpoint
+ * ini butuh sesi valid dan password lama. Dipakai halaman Pengaturan untuk
+ * user biasa, yang aksesnya terbatas pada profil dan passwordnya sendiri.
+ *
+ * Tidak diberi rate limit terpisah: sudah terlindungi `requireAuth`, dan
+ * percobaan butuh token valid plus password lama yang benar - membatasi
+ * percobaan di sini justru memungkinkan penutupan sesi orang lain lewat
+ * serangan rate limit kalau alamatnya diketahui.
+ */
+authRouter.post(
+  '/change-password',
+  requireAuth,
+  validateBody(changePasswordSchema),
+  async (req, res) => {
+    const authUser = req.auth!.user;
+    const { currentPassword, newPassword } = req.body as {
+      currentPassword: string;
+      newPassword: string;
+    };
+
+    try {
+      await changePassword(authUser, currentPassword, newPassword);
+
+      await db.insertActivity({
+        time: new Date(),
+        type: 'password_reset',
+        actor: authUser.email,
+        message: `${authUser.email} mengganti password dari halaman pengaturan`,
+      });
+
+      log.info(`change password: ${authUser.email}`);
+      res.json({ message: 'Password berhasil diganti.' });
     } catch (error) {
       if (!(error instanceof AuthError)) throw error;
       res.status(error.status).json({ error: error.message });

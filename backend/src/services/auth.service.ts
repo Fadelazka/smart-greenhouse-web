@@ -84,6 +84,45 @@ export async function authenticate(email: string, password: string): Promise<Pub
   return toPublicUser(row);
 }
 
+/**
+ * Ganti password sendiri untuk user yang sudah login.
+ *
+ * Berbeda dengan `resetPassword` yang mengandalkan token dari email, jalur ini
+ * membutuhkan password lama - dipakai dari halaman Pengaturan oleh user biasa
+ * yang tidak punya akses ke email reset. Password lama wajib diketahui supaya
+ * sesi yang dicuri (mis. token JWT bocor) tidak bisa diam-diam menimpa password.
+ */
+export async function changePassword(
+  user: PublicUser,
+  currentPassword: string,
+  newPassword: string,
+): Promise<void> {
+  const row = await db.findUserByEmail(user.email);
+
+  // Seharusnya tidak terjadi: user datang dari token valid. Kalau pun terjadi
+  // (akun dihapus di tengah sesi), membalas 401 memaksa login ulang, dan
+  // mengaku sukses akan membuat user percaya password-nya sudah berubah.
+  if (!row) {
+    throw new AuthError('Akun tidak ditemukan. Silakan login kembali.', 401);
+  }
+
+  const ok = await verifyPassword(currentPassword, row.passwordHash);
+  if (!ok) {
+    throw new AuthError('Kata sandi lama salah.', 401);
+  }
+
+  if (currentPassword === newPassword) {
+    throw new AuthError('Kata sandi baru harus berbeda dari yang lama.', 400);
+  }
+
+  await db.updateUserPassword(row.email, await hashPassword(newPassword));
+
+  // Token reset yang masih hidup dibuang: password sudah diganti, jadi alasan
+  // user meminta link reset itu sudah kadaluarsa. Dibiarkan berarti ada tautan
+  // aktif yang bisa mengganti password lagi setelahnya.
+  await db.clearUserResetToken(row.email);
+}
+
 export async function registerUser(input: {
   name: string;
   email: string;

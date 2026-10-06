@@ -96,6 +96,19 @@ export const forgotPasswordSchema = z.object({
   email: z.string().trim().email('format email tidak valid'),
 });
 
+/**
+ * Ganti password sendiri dari halaman Pengaturan.
+ *
+ * Terpisah dari `resetPasswordSchema` karena membutuhkan password lama dan
+ * tidak butuh token: pemakainya sudah punya sesi valid, jadi bukti kepemilikan
+ * sudah ada di token-nya - asal password lamanya ikut dikirim supaya sesi yang
+ * dicuri tidak bisa menimpa password sendirian.
+ */
+export const changePasswordSchema = z.object({
+  currentPassword: z.string().min(1, 'kata sandi lama wajib diisi').max(128),
+  newPassword: passwordField(),
+});
+
 export const resetPasswordSchema = z.object({
   token: z.string().min(1, 'token wajib diisi'),
   password: passwordField(),
