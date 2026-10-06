@@ -6,14 +6,14 @@ import {
   Boxes,
   Cpu,
   History,
-  Home,
   LayoutDashboard,
+  LogOut,
   ScrollText,
   Settings2,
   Wifi,
   WifiOff,
 } from 'lucide-react';
-import { useAuthStore } from '@/store/authStore';
+import { useAuth } from '@/hooks/useAuth';
 import { useSensorStore } from '@/store/sensorStore';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { useSidebarCollapsed } from '@/hooks/useSidebarCollapsed';
@@ -32,17 +32,21 @@ import { formatUptime } from '@/lib/utils';
  * baru, supaya ukuran dan ketebalan garisnya konsisten dengan ikon status di
  * bar atas.
  *
+ * Beranda tidak ada di menu ini: logo sudah jadi tautan balik ke `/`, dan
+ * landing page adalah cerita satu arah (intro → ajakan masuk). Menu ini hanya
+ * untuk halaman yang butuh sesi, jadi tidak logis menaruh halaman publik di
+ * tengahnya.
+ *
  * `spin` menandai ikon yang boleh berputar saat hover. Tidak semua ikon
  * pantas berputar: `Boxes` dan `Settings2` punya bentuk yang tetap terbaca
- * saat berputar 90 derajat, sedangkan `Home` atau `History` akan terlihat
- * seperti pecahan acak saat bergerak.
+ * saat berputar 90 derajat, sedangkan `History` akan terlihat seperti pecahan
+ * acak saat bergerak.
  */
 type IconSpin = 'slow' | 'quarter' | 'none';
 
 type NavLink = { to: string; label: string; Icon: LucideIcon; spin: IconSpin };
 
 const LINKS: NavLink[] = [
-  { to: '/', label: 'Beranda', Icon: Home, spin: 'none' },
   { to: '/dashboard', label: 'Dashboard', Icon: LayoutDashboard, spin: 'none' },
   { to: '/visualisasi', label: 'Visualisasi 3D', Icon: Boxes, spin: 'slow' },
   { to: '/riwayat', label: 'Riwayat', Icon: History, spin: 'none' },
@@ -249,8 +253,7 @@ const FULL_BLEED_ROUTES = new Set<string>(['/visualisasi']);
 export function AppShell({ children }: { children: React.ReactNode }) {
   const navigate = useNavigate();
   const location = useLocation();
-  const user = useAuthStore((s) => s.user);
-  const logout = useAuthStore((s) => s.actions.logout);
+  const { name: userName, email: userEmail, role: userRole, isAdmin, logout } = useAuth();
 
   const online = useSensorStore((s) => s.online);
   const connected = useSensorStore((s) => s.connected);
@@ -426,12 +429,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     `}
                   >
                     <Link
-                      to="/dashboard"
+                      to="/"
                       className={`
                         rounded-xl focus-visible:ring-2 focus-visible:ring-white/70 focus-visible:outline-none
                         ${showLabels ? 'min-w-0 flex-1' : 'mx-auto'}
                       `}
-                      aria-label="Smart Greenhouse - Dashboard"
+                      aria-label="Smart Greenhouse - kembali ke beranda"
                     >
                       <SidebarLogo collapsed={!showLabels} />
                     </Link>
@@ -443,6 +446,56 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                       <SidebarToggle collapsed={collapsed} onToggle={toggle} />
                     </span>
                   </div>
+
+                  {/*
+                    Profil user di bawah header.
+
+                    Sebelumnya profil hanya ada di dropdown bar atas. Menaruh
+                    nama + badge role di sini membuat identitas siapa yang masuk
+                    selalu terlihat, bukan hanya saat dropdown dibuka - penting
+                    untuk halaman seperti Pengaturan yang aksesnya bergantung
+                    role.
+
+                    Badge role: admin hijau tua (#052E16) dengan teks hijau
+                    cerah, operator putih 15%. Keduanya dipilih agar terbaca di
+                    atas sidebar hijau #22C55E; badge hijau tomat di atas hijau
+                    sidebar akan lenyap.
+                  */}
+                  {showLabels ? (
+                    <div className="mb-1 flex items-center gap-2.5 rounded-[14px] border border-white/15 bg-white/12 p-2.5">
+                      <span className="grid size-9 shrink-0 place-items-center rounded-full bg-[#052E16] text-[13px] font-semibold uppercase text-[#4ADE80]">
+                        {userName?.[0] ?? '?'}
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-[13px] leading-tight font-medium text-white">
+                          {userName ?? 'Pengguna'}
+                        </span>
+                        <span
+                          className={`
+                            mt-1 inline-block rounded-full px-1.5 py-px text-[10px] font-semibold tracking-wide uppercase
+                            ${isAdmin ? 'bg-[#052E16] text-[#4ADE80]' : 'bg-white/15 text-white/85'}
+                          `}
+                        >
+                          {isAdmin ? 'Admin' : 'User'}
+                        </span>
+                      </span>
+                    </div>
+                  ) : (
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <div
+                          className="mx-auto mt-3 grid size-11 place-items-center rounded-xl bg-white/12 text-[13px] font-semibold uppercase text-white"
+                          tabIndex={0}
+                          aria-label={`${userName ?? 'Pengguna'} · ${isAdmin ? 'Admin' : 'User'}`}
+                        >
+                          {userName?.[0] ?? '?'}
+                        </div>
+                      </TooltipTrigger>
+                      <TooltipContent side="right" sideOffset={8} className={COLLAPSED_TOOLTIP}>
+                        {userName ?? 'Pengguna'} · {isAdmin ? 'Admin' : 'User'}
+                      </TooltipContent>
+                    </Tooltip>
+                  )}
 
                   {/*
                     Garis pemisah sebelum menu, hanya di rail 76px.
@@ -632,8 +685,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     Lebar yang sama dengan menu penting supaya kolom ikon di
                     rail terlihat lurus dari header sampai footer.
                   */}
+                  {/*
+                    Keluar di footer, bukan di dropdown bar atas. Bar atas
+                    disibukkan kendali sesaat (cuaca, suara, status) dan
+                    bisa diisi banyak hal tanpa terlihat, sedangkan akhir
+                    sesi adalah aksi yang harus bisa ditemukan tanpa membuka
+                    menu. Arahkan ke `/` (landing), bukan ke halaman lain:
+                    setelah keluar tidak ada alasan tinggal di dashboard.
+                  */}
                   {showLabels ? (
-                    <div className="mt-auto rounded-[14px] border border-white/15 bg-white/12 p-3 text-[12px]">
+                    <div className="mt-auto flex flex-col gap-2">
+                      <div className="rounded-[14px] border border-white/15 bg-white/12 p-3 text-[12px]">
                       <p className="flex items-center gap-1.5 text-[11px] tracking-[0.05em] text-white/65 uppercase">
                         <Cpu className="size-[14px] shrink-0" strokeWidth={2} aria-hidden="true" />
                         Perangkat
@@ -645,14 +707,28 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                       <p className="value-tabular text-[12px] text-white/95">
                         Up {formatUptime(uptime)}
                       </p>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          logout();
+                          navigate('/');
+                        }}
+                        className="flex w-full items-center justify-center gap-2 rounded-[10px] border border-white/15 bg-white/12 px-3 py-2 text-[13px] font-medium text-white transition-colors hover:bg-white/20"
+                      >
+                        <LogOut className="size-4" aria-hidden="true" />
+                        Keluar
+                      </button>
                     </div>
                   ) : (
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <div
-                          className="mx-auto mt-auto flex size-11 flex-col items-center justify-center rounded-xl bg-white/10"
-                          aria-label={`Perangkat ${online ? 'tersambung' : 'terputus'}`}
-                        >
+                    <div className="mt-auto flex flex-col items-center gap-2">
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <div
+                            className="flex size-11 flex-col items-center justify-center rounded-xl bg-white/10"
+                            aria-label={`Perangkat ${online ? 'tersambung' : 'terputus'}`}
+                          >
                           <Cpu className="size-4 text-white/90" strokeWidth={2} aria-hidden="true" />
                           <StatusDot online={online} className="mt-1" />
                         </div>
@@ -663,6 +739,19 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                         </span>
                       </TooltipContent>
                     </Tooltip>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        logout();
+                        navigate('/');
+                      }}
+                      aria-label="Keluar dari akun"
+                      className="grid size-11 place-items-center rounded-xl bg-white/10 text-white/90 transition-colors hover:bg-white/20"
+                    >
+                      <LogOut className="size-4" aria-hidden="true" />
+                    </button>
+                    </div>
                   )}
                 </div>
               </aside>
@@ -751,9 +840,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                       className="flex items-center gap-2 rounded-[10px] px-2 py-1.5 text-left transition-colors hover:bg-[color:var(--color-surface-raised)]"
                     >
                       <span className="grid size-7 place-items-center rounded-full bg-[color:var(--color-surface-raised)] text-[12px] font-semibold uppercase">
-                        {user?.name?.[0] ?? '?'}
+                        {userName?.[0] ?? '?'}
                       </span>
-                      <span className="hidden text-[13px] sm:block">{user?.name ?? 'Pengguna'}</span>
+                      <span className="hidden text-[13px] sm:block">{userName ?? 'Pengguna'}</span>
                     </button>
 
                     {userMenuOpen && (
@@ -762,12 +851,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                         className="glass-strong absolute right-0 mt-2 w-52 overflow-hidden p-1.5"
                       >
                         <div className="px-2.5 py-2">
-                          <p className="text-[13px] font-medium">{user?.name}</p>
+                          <p className="text-[13px] font-medium">{userName}</p>
                           <p className="truncate text-[12px] text-[color:var(--color-fg-subtle)]">
-                            {user?.email}
+                            {userEmail}
                           </p>
-                          <p className="mt-1 inline-block rounded-full bg-[color:var(--color-surface-raised)] px-2 py-0.5 text-[11px] uppercase">
-                            {user?.role}
+                          <p
+                            className={`
+                              mt-1 inline-block rounded-full px-2 py-0.5 text-[11px] font-semibold uppercase
+                              ${isAdmin ? 'text-[color:var(--color-canopy-deep)]' : 'text-[color:var(--color-fg-subtle)]'}
+                            `}
+                          >
+                            {isAdmin ? 'Admin' : userRole ?? 'User'}
                           </p>
                         </div>
                         <button
@@ -775,7 +869,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                           role="menuitem"
                           onClick={() => {
                             logout();
-                            navigate('/login');
+                            setUserMenuOpen(false);
+                            navigate('/');
                           }}
                           className="w-full rounded-lg px-2.5 py-2 text-left text-[13px] text-[color:var(--color-destructive)] transition-colors hover:bg-[color:var(--color-surface)]"
                         >

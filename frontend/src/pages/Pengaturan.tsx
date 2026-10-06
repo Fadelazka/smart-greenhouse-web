@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
-import { Power, RotateCcw, Save, TriangleAlert } from 'lucide-react';
+import { KeyRound, Power, RotateCcw, Save, TriangleAlert, UserRound } from 'lucide-react';
 import { IntegrationsPanel } from '@/components/settings/IntegrationsPanel';
 import { PenggunaanGuide } from '@/components/settings/PenggunaanGuide';
 import { api } from '@/lib/api';
+import { useAuth } from '@/hooks/useAuth';
+import { useToast } from '@/components/ui/toast';
 import { SENSOR_META, type Calibration, type SensorName, type Thresholds } from '@/types';
-import { useAuthStore } from '@/store/authStore';
 import { useSensorStore } from '@/store/sensorStore';
 import { PageBackground } from '@/components/layout/PageBackground';
 
@@ -43,8 +44,8 @@ function clampCalibration(sensor: SensorName, raw: number): number {
 }
 
 export function Pengaturan() {
-  const user = useAuthStore((s) => s.user);
-  const isAdmin = user?.role === 'admin';
+  const { name: userName, email: userEmail, isAdmin } = useAuth();
+  const { addToast } = useToast();
 
   const online = useSensorStore((s) => s.online);
   const firmware = useSensorStore((s) => s.firmware);
@@ -55,6 +56,14 @@ export function Pengaturan() {
   const [status, setStatus] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+
+  // Form ganti password (bisa dipakai SEMUA role - backend hanya butuh
+  // password lama yang benar + token login yang valid).
+  const [pwCurrent, setPwCurrent] = useState('');
+  const [pwNew, setPwNew] = useState('');
+  const [pwConfirm, setPwConfirm] = useState('');
+  const [pwError, setPwError] = useState<string | null>(null);
+  const [pwPending, setPwPending] = useState(false);
 
   // Restart memutus telemetry, jadi butuh dua langkah: klik tombol dulu, lalu
   // tombol konfirmasi. State konfirmasi dipisah supaya membatalkan tidak
@@ -118,6 +127,37 @@ export function Pengaturan() {
     }
   }
 
+  async function changePassword(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setPwError(null);
+
+    if (pwNew.length < 8) {
+      setPwError('Password baru minimal 8 karakter - sama dengan aturan register.');
+      return;
+    }
+    if (pwNew !== pwConfirm) {
+      setPwError('Konfirmasi tidak sama dengan password baru.');
+      return;
+    }
+
+    setPwPending(true);
+    try {
+      const result = await api.changePassword(pwCurrent, pwNew);
+      setPwCurrent('');
+      setPwNew('');
+      setPwConfirm('');
+      addToast({
+        type: 'success',
+        title: 'Password diganti',
+        description: result.message,
+      });
+    } catch (err) {
+      setPwError(err instanceof Error ? err.message : 'Gagal mengganti password');
+    } finally {
+      setPwPending(false);
+    }
+  }
+
   const uptimeLabel = (() => {
     const hours = Math.floor(uptime / 3600);
     const minutes = Math.round((uptime % 3600) / 60);
@@ -143,9 +183,9 @@ return (
         <p className="mb-4 flex items-start gap-2 rounded-[10px] border border-[color:color-mix(in_oklab,var(--color-warning)_40%,transparent)] bg-[color:color-mix(in_oklab,var(--color-warning)_12%,transparent)] px-3 py-2 text-[13px] text-[color:var(--color-warning)]">
           <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
           <span>
-            Anda masuk sebagai <strong>{user?.role ?? 'operator'}</strong>. Hanya admin yang
-            dapat menyimpan perubahan batas otomatis, me-restart perangkat, dan mengirim
-            pesan uji Telegram.
+            Anda masuk sebagai <strong>operator</strong>. Kalibrasi, batas otomatis, restart
+            perangkat, dan Telegram khusus admin - di halaman ini Anda hanya bisa mengubah
+            password sendiri.
           </span>
         </p>
       )}
@@ -160,6 +200,88 @@ return (
       )}
 
       <div className="flex flex-col gap-4">
+        <section className="glass flex flex-col gap-5 p-5">
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="grid size-10 place-items-center rounded-full bg-[color:color-mix(in_oklab,var(--color-canopy)_18%,transparent)] font-[family-name:var(--font-display)] text-[16px] font-semibold uppercase text-[color:var(--color-canopy-deep)]">
+              {userName?.[0] ?? '?'}
+            </span>
+            <div className="min-w-0">
+              <h2 className="flex items-center gap-2 text-[15px] font-medium">
+                <UserRound className="size-4 text-[color:var(--color-fg-muted)]" aria-hidden="true" />
+                Profil
+              </h2>
+              <p className="truncate text-[13px] text-[color:var(--color-fg-muted)]">{userEmail}</p>
+            </div>
+            <span
+              className={`
+                ml-auto inline-block rounded-full px-2.5 py-0.5 text-[11px] font-semibold tracking-wide uppercase
+                ${isAdmin
+                  ? 'bg-[color:color-mix(in_oklab,var(--color-canopy)_18%,transparent)] text-[color:var(--color-canopy-deep)]'
+                  : 'bg-[color:var(--color-surface-raised)] text-[color:var(--color-fg-subtle)]'}
+              `}
+            >
+              {isAdmin ? 'Admin' : 'Operator'}
+            </span>
+          </div>
+
+          <form onSubmit={(e) => void changePassword(e)} className="grid items-start gap-4 sm:grid-cols-[1fr_1fr_1fr_auto]">
+            <label className="flex flex-col gap-1 text-[12px] text-[color:var(--color-fg-muted)]">
+              Password saat ini
+              <input
+                type="password"
+                value={pwCurrent}
+                onChange={(e) => setPwCurrent(e.target.value)}
+                required
+                autoComplete="current-password"
+                className="rounded-[10px] border border-[color:var(--color-border-strong)] bg-[color:var(--color-bg-deep)] px-2.5 py-2 text-[14px] outline-none focus:border-[color:var(--color-canopy)]"
+              />
+            </label>
+            <label className="flex flex-col gap-1 text-[12px] text-[color:var(--color-fg-muted)]">
+              Password baru
+              <input
+                type="password"
+                value={pwNew}
+                onChange={(e) => setPwNew(e.target.value)}
+                required
+                minLength={8}
+                autoComplete="new-password"
+                className="rounded-[10px] border border-[color:var(--color-border-strong)] bg-[color:var(--color-bg-deep)] px-2.5 py-2 text-[14px] outline-none focus:border-[color:var(--color-canopy)]"
+              />
+            </label>
+            <label className="flex flex-col gap-1 text-[12px] text-[color:var(--color-fg-muted)]">
+              Konfirmasi password baru
+              <input
+                type="password"
+                value={pwConfirm}
+                onChange={(e) => setPwConfirm(e.target.value)}
+                required
+                autoComplete="new-password"
+                className="rounded-[10px] border border-[color:var(--color-border-strong)] bg-[color:var(--color-bg-deep)] px-2.5 py-2 text-[14px] outline-none focus:border-[color:var(--color-canopy)]"
+              />
+            </label>
+            <button
+              type="submit"
+              disabled={pwPending}
+              className="inline-flex items-center gap-2 rounded-[10px] bg-[color:var(--color-canopy)] px-4 py-2 text-[13px] font-semibold text-[color:var(--color-bg-deep)] transition-colors hover:bg-[color:var(--color-canopy-deep)] disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <KeyRound className="size-3.5" aria-hidden="true" />
+              {pwPending ? 'Menyimpan...' : 'Ganti password'}
+            </button>
+          </form>
+
+          {pwError && (
+            <p role="alert" className="rounded-[10px] border border-[color:color-mix(in_oklab,var(--color-destructive)_40%,transparent)] bg-[color:color-mix(in_oklab,var(--color-destructive)_12%,transparent)] px-3 py-2 text-[13px] text-[color:var(--color-destructive)]">
+              {pwError}
+            </p>
+          )}
+          <p className="text-[12px] text-[color:var(--color-fg-subtle)]">
+            Password baru minimal 8 karakter, tanpa aturan campuran. Penggantian hanya
+            memakai password lama - tidak perlu login ulang.
+          </p>
+        </section>
+
+        {isAdmin && (
+          <>
         <section className="glass flex flex-col gap-6 p-5">
           <fieldset disabled={!isAdmin || pending} className="flex flex-col gap-5">
             <legend className="text-[15px] font-medium">Batas otomatis</legend>
@@ -354,8 +476,10 @@ return (
             </button>
           )}
         </section>
+          </>
+        )}
 
-        <IntegrationsPanel isAdmin={isAdmin} />
+        {isAdmin && <IntegrationsPanel isAdmin={isAdmin} />}
 
         <PenggunaanGuide />
         <section className="glass flex flex-col gap-2 p-5">

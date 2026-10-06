@@ -1,9 +1,10 @@
 import { useState } from 'react';
-import { Bot, Hand, TriangleAlert } from 'lucide-react';
+import { Bot, Hand, Lock, TriangleAlert } from 'lucide-react';
 import { api } from '@/lib/api';
 import { useSensorStore } from '@/store/sensorStore';
 import { useAuthStore } from '@/store/authStore';
 import { useRipple } from '@/components/ui/useRipple';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
 import type { DeviceMode } from '@/types';
 
@@ -18,9 +19,12 @@ import type { DeviceMode } from '@/types';
  * ada adalah jalan masuk dari UI. Tanpa komponen ini, `api.setMode()` tidak
  * pernah terpakai dan user tidak bisa berintervensi ke keputusan perangkat.
  *
- * Operator boleh memakai ini. Yang dibatasi hanya kalibrasi dan restart
- * (PLANNING.md F5: "role operator tidak bisa akses kalibrasi/restart"),
- * karena menyalakan pompa adalah operasi harian, bukan tindakan administratif.
+ * Mode DULU boleh diganti operator (komentar lama di sini mencatat itu),
+ * tapi `control.routes.ts` sekarang mewajibkan `requireAdmin()` pada
+ * `/control/mode` - sama seperti aktuator, karena mengesampingkan keputusan
+ * perangkat adalah tindakan sejajar dengan menyalakan pompa. Oleh karena itu
+ * tombol dikunci untuk non-admin dengan tooltip yang sama seperti
+ * `ActuatorControl`.
  */
 
 const OPTIONS: Array<{ value: DeviceMode; label: string; Icon: typeof Bot }> = [
@@ -82,7 +86,7 @@ export function ModeToggle() {
                 type="button"
                 role="radio"
                 aria-checked={active}
-                disabled={!online || pendingMode !== null}
+                disabled={!online || pendingMode !== null || !isAdmin}
                 onPointerDown={onPointerDown}
                 onClick={() => void apply(value)}
                 className={cn(
@@ -98,6 +102,19 @@ export function ModeToggle() {
               </button>
             );
           })}
+          {!isAdmin && (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <span className="col-span-2 mt-0.5 inline-flex cursor-not-allowed items-center justify-center gap-1.5 text-[12px] text-[color:var(--color-fg-subtle)] underline decoration-dotted underline-offset-4">
+                  <Lock className="size-3.5" aria-hidden="true" />
+                  Khusus admin
+                </span>
+              </TooltipTrigger>
+              <TooltipContent side="top">
+                Hanya admin yang dapat mengubah mode operasi.
+              </TooltipContent>
+            </Tooltip>
+          )}
         </div>
       </div>
 
@@ -125,7 +142,7 @@ export function ModeToggle() {
         {message ??
           (isAdmin
             ? 'Mode tersimpan di perangkat dan bertahan sampai diubah lagi.'
-            : 'Operator boleh mengubah mode; kalibrasi dan restart tetap khusus admin.')}
+            : 'Perubahan mode operasi khusus admin, seperti halnya kontrol aktuator.')}
       </p>
     </section>
   );

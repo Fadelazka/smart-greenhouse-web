@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
-import { CheckCircle2, Droplets, Fan, Lightbulb, RotateCcw } from 'lucide-react';
+import { CheckCircle2, Droplets, Fan, Lightbulb, Lock, RotateCcw } from 'lucide-react';
 import { ACTUATOR_META, type ActuatorName, type ActuatorState } from '@/types';
 import { api } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { useRipple } from '@/components/ui/useRipple';
 import { Button } from '@/components/ui/button';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import {
   Dialog,
   DialogContent,
@@ -35,10 +36,19 @@ type Props = {
   actuator: ActuatorName;
   state: ActuatorState;
   disabled: boolean;
+  /**
+   * Non-admin: grup tombol dinonaktifkan + tooltip "Hanya admin".
+   *
+   * Dipisah dari `disabled` karena penyebabnya berbeda (role vs perangkat
+   * offline) dan pesannya harus menyebutkan perbedaan itu. Backend sudah
+   * menolak (`requireAdmin`), jadi ini murni supaya operator tidak melihat
+   * kendali yang pasti gagal.
+   */
+  restricted?: boolean;
   onLocalState: (actuator: ActuatorName, state: ActuatorState) => void;
 };
 
-export function ActuatorControl({ actuator, state, disabled, onLocalState }: Props) {
+export function ActuatorControl({ actuator, state, disabled, restricted = false, onLocalState }: Props) {
   const meta = ACTUATOR_META[actuator];
   const Icon = ICONS[actuator];
   const { onPointerDown } = useRipple();
@@ -116,6 +126,10 @@ export function ActuatorControl({ actuator, state, disabled, onLocalState }: Pro
     return () => clearTimeout(timer);
   }, [applied]);
 
+  // Aktuator terkunci kalau perangkat offline ATAU user bukan admin. Alasan
+  // gangguan dipisah supaya tooltip/message bisa menyebut yang benar.
+  const locked = disabled || restricted;
+
   return (
     <div className="glass flex flex-col gap-4 p-5">
       <div className="flex items-start justify-between gap-3">
@@ -144,9 +158,16 @@ export function ActuatorControl({ actuator, state, disabled, onLocalState }: Pro
         )}
       </div>
 
+      {/*
+        Kunci radiogroup saat terkunci. Tombol-tombol dinonaktifkan karena
+        clicking-nya tidak boleh membuka dialog, dan `disabled` pada tombol.
+        Untuk kasus non-admin, seluruh grup dibungkus tooltip supaya alasan
+        terkuncinya muncul saat hover.
+      */}
       <div
         role="radiogroup"
         aria-label={`Kontrol ${meta.label}`}
+        aria-disabled={locked}
         className="grid grid-cols-3 gap-1.5 rounded-[10px] bg-[color:var(--color-bg-deep)] p-1"
       >
         {OPTIONS.map((option) => {
@@ -157,7 +178,7 @@ export function ActuatorControl({ actuator, state, disabled, onLocalState }: Pro
               type="button"
               role="radio"
               aria-checked={active}
-              disabled={disabled || pending}
+              disabled={locked || pending}
               onPointerDown={onPointerDown}
               onClick={() => void handleSelect(option.value)}
               className={cn(
@@ -173,6 +194,19 @@ export function ActuatorControl({ actuator, state, disabled, onLocalState }: Pro
           );
         })}
       </div>
+      {restricted && (
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <span className="inline-flex cursor-not-allowed items-center gap-1.5 text-[12px] text-[color:var(--color-fg-subtle)] underline decoration-dotted underline-offset-4">
+              <Lock className="size-3.5" aria-hidden="true" />
+              Khusus admin
+            </span>
+          </TooltipTrigger>
+          <TooltipContent side="top">
+            Hanya admin yang dapat mengubah aktuator.
+          </TooltipContent>
+        </Tooltip>
+      )}
 
       <p
         aria-live="polite"
@@ -186,11 +220,13 @@ export function ActuatorControl({ actuator, state, disabled, onLocalState }: Pro
           </span>
         )}
         {message ??
-          (disabled
-            ? 'Perangkat offline, kontrol dinonaktifkan'
-            : state === 'auto'
-              ? 'Keputusan diambil ESP32 secara otomatis'
-              : `Kontrol manual aktif, ESP32 kembali ke auto dalam ${OVERRIDE_SECONDS} detik`)}
+          (restricted
+            ? 'Kontrol aktuator khusus admin'
+            : disabled
+              ? 'Perangkat offline, kontrol dinonaktifkan'
+              : state === 'auto'
+                ? 'Keputusan diambil ESP32 secara otomatis'
+                : `Kontrol manual aktif, ESP32 kembali ke auto dalam ${OVERRIDE_SECONDS} detik`)}
       </p>
 
       <Dialog

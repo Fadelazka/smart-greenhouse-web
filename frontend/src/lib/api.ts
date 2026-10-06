@@ -16,7 +16,31 @@ import type {
 } from '@/types';
 
 const API_URL = (import.meta.env.VITE_API_URL as string | undefined) ?? 'http://localhost:3001/api';
-const TOKEN_KEY = 'greenhouse.token';
+const TOKEN_KEY = 'auth-token';
+/** Kunci lama sebelum penamaan diseragamkan. Masih dimigrasikan, tidak dibuang. */
+const LEGACY_TOKEN_KEY = 'greenhouse.token';
+
+/**
+ * Satu kali pindah kunci token saat modul dimuat.
+ *
+ * Tanpa ini, token yang tersimpan dari build lama jadi yatim: `getToken()`
+ * membaca kunci baru dan menemukan null, lalu user yang sebenarnya masih login
+ * diarahkan ke /login tanpa tahu alasannya. Pemindahan dilakukan di sini,
+ * bukan di `getToken()`, supaya fungsi baca tetap murni membaca.
+ */
+function migrateTokenKey(): void {
+  try {
+    const legacy = localStorage.getItem(LEGACY_TOKEN_KEY);
+    if (legacy && !localStorage.getItem(TOKEN_KEY)) {
+      localStorage.setItem(TOKEN_KEY, legacy);
+    }
+    localStorage.removeItem(LEGACY_TOKEN_KEY);
+  } catch {
+    /* storage tidak tersedia (mis. mode privat) - abaikan */
+  }
+}
+
+migrateTokenKey();
 
 export function getToken(): string | null {
   try {
@@ -80,6 +104,42 @@ export const api = {
 
   /** Validasi token yang tersimpan dan ambil profil terbaru dari server. */
   me: () => request<{ user: PublicUser }>('/auth/me'),
+
+  /**
+   * Pendaftaran selalu memberi `operator` - role tidak pernah dikirim dari
+   * client supaya tidak ada jalur yang bisa meminta `admin` lewat request
+   * biasa. Balasannya sudah berisi token, jadi caller cukup memakainya untuk
+   * langsung masuk sesi.
+   */
+  register: (data: { name: string; email: string; password: string }) =>
+    request<{ token: string; user: PublicUser; message: string }>('/auth/register', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
+
+  /**
+   * Respons identik untuk email yang terdaftar dan yang tidak - pesan sukses
+   * palsu untuk email asing adalah fitur, bukan bug: tanpanya endpoint ini
+   * jadi pemeriksa apakah sebuah alamat punya akun.
+   */
+  forgotPassword: (email: string) =>
+    request<{ message: string }>('/auth/forgot-password', {
+      method: 'POST',
+      body: JSON.stringify({ email }),
+    }),
+
+  resetPassword: (token: string, password: string) =>
+    request<{ message: string }>('/auth/reset-password', {
+      method: 'POST',
+      body: JSON.stringify({ token, password }),
+    }),
+
+  /** Ganti password sendiri; butuh password lama, jadi token reset tidak diperlukan. */
+  changePassword: (currentPassword: string, newPassword: string) =>
+    request<{ message: string }>('/auth/change-password', {
+      method: 'POST',
+      body: JSON.stringify({ currentPassword, newPassword }),
+    }),
 
   /**
    * `offset` menggeser jendela ke belakang sebanyak N kali panjang range, jadi

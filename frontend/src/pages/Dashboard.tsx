@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { ArrowRight, LineChart as LineChartIcon, WifiOff } from 'lucide-react';
 import { useSensorStore } from '@/store/sensorStore';
+import { useAuth } from '@/hooks/useAuth';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { SensorCard } from '@/components/sensor/SensorCard';
@@ -35,6 +36,7 @@ export function Dashboard() {
   const mode = useSensorStore((s) => s.mode);
 
   const reducedMotion = useReducedMotion();
+  const isAdmin = useAuth().isAdmin;
   const [fallbackThresholds, setFallbackThresholds] = useState<Thresholds | null>(null);
 
   const effectiveThresholds = thresholds ?? fallbackThresholds;
@@ -194,6 +196,7 @@ export function Dashboard() {
             actuator={actuator}
             state={actuators[actuator]}
             disabled={!online}
+            restricted={!isAdmin}
             onLocalState={setActuator}
           />
         ))}
