@@ -2,15 +2,15 @@
 
 Status per: 6 Oktober 2026
 Branch: `main`
-Commit terakhir saat dokumen ini ditulis: `93492c9` (Fitur 3/4/5/6 + landing)
+Commit terakhir saat dokumen ini ditulis: `ed02ed9` (frontend auth — Fitur 2 selesai)
 
 ---
 
 ## Ringkasan
 
-Enam fitur baru dikerjakan berurutan. **Fitur 1, 3, 4, 5, 6 selesai.** Fitur 2
-dipecah dua tahap: **tahap backend sudah selesai**, tahap frontend masih menunggu.
-Semua yang sudah dikerjakan sudah melewati `npm run typecheck` dan
+Enam fitur baru dikerjakan berurutan. **Semua fitur selesai.** Fitur 2 dikerjakan
+dalam dua tahap (backend, lalu frontend); tahap kedua sudah selesai sehingga fitur
+ini utuh. Semua yang sudah dikerjakan sudah melewati `npm run typecheck` dan
 `npm run build` yang bersih.
 
 | # | Fitur | Status | Catatan |
@@ -20,7 +20,7 @@ Semua yang sudah dikerjakan sudah melewati `npm run typecheck` dan
 | 4 | Text animation on scroll di Beranda | **SELESAI** | nested opacity diperbaiki |
 | 5 | Animasi item di bawah hero | **SELESAI** | hover + stagger + ikon |
 | 1 | Toggle siang/malam di `/visualisasi` | **SELESAI** | transisi 0.8s + kamera mundur |
-| 2 | Login role (Admin / User) + registrasi | **SEPARUH** | backend selesai, frontend menunggu |
+| 2 | Login role (Admin / User) + registrasi | **SELESAI** | dua tahap: backend `cc4c941`,`956be02`,`f6cf438` · frontend `ed02ed9` |
 
 Catatan: urutan pengerjaan yang disepakati adalah 3 → 6 → 4 → 5 → 1 → 2. Fitur 4 dan 5
 dikerjakan lebih awal dari rencana awal karena keduanya berada di `Landing.tsx` dan
@@ -364,10 +364,11 @@ yang keluar di sisi kanan.
 
 ## Fitur 2 — Login role + registrasi
 
-Fitur ini dipecah dua tahap supaya backend bisa di-commit dan diuji sendiri dulu.
+Fitur ini dipecah dua tahap supaya backend bisa di-commit dan diuji sendiri dulu,
+lalu frontend dikerjakan di sesi berikutnya. **Kedua tahap sudah selesai.**
 
-**Status tahap 1 (backend): selesai.** commit `cc4c941` + `956be02`.
-**Status tahap 2 (frontend): pending**, dikerjakan di sesi terpisah.
+**Status tahap 1 (backend): selesai.** commit `cc4c941` + `956be02` + `f6cf438`.
+**Status tahap 2 (frontend): selesai.** commit `ed02ed9`.
 
 ### Yang sudah selesai (backend)
 
@@ -377,6 +378,7 @@ Fitur ini dipecah dua tahap supaya backend bisa di-commit dan diuji sendiri dulu
 | `DEMO_ACCOUNTS` (password plaintext) dihapus dari respons `/settings/users` | |
 | Fallback in-memory menyimpan `users` | ini prasyarat: tanpa ini register mustahil |
 | Endpoint `/register`, `/forgot-password`, `/reset-password` | `/login` dan `/me` dipertahankan |
+| Endpoint `/auth/change-password` (commit `f6cf438`) | memakai password lama + token valid; tanpa rate limit (butuh token valid DAN password lama benar — rate limit malah membuka pintu lockout) |
 | Reset token disimpan sebagai SHA-256 | hash-nya di-index; token mentah tidak pernah disimpan |
 | Seed admin tunggal `admin@greenhouse.com` / `admin123` | `seedAdminUser()` dipanggil saat boot, jadi mode in-memory selalu punya akun masuk |
 | Rate limit 5/IP/jam **per endpoint** | key `namaEndpoint:ip`, kalau hanya per IP: gagal register memblokir forgot-password |
@@ -403,29 +405,42 @@ Fitur ini dipecah dua tahap supaya backend bisa di-commit dan diuji sendiri dulu
   `SUPABASE_DB_URL` diisi nanti.
 - **Aturan password: panjang minimal 8 karakter saja, tanpa komposisi.** Admin seed
   memakai `admin123` yang tidak punya huruf besar; kalau register mewajibkan huruf
-  besar, akun bootstrap melanggar aturannya sendiri. Satu aturan untuk register dan
-  reset password.
+  besar, akun bootstrap melanggar aturannya sendiri. Satu aturan untuk register, reset,
+  dan ganti password (`passwordField()` di `schemas.ts`).
 - **Role memakai `admin` | `operator`** yang sudah ada, bukan `admin` | `user`.
   "User biasa" = `operator`, jadi tidak ada migrasi role.
-- Reset link **dicetak ke console backend**. Belum ada SMTP di project ini.
+- Reset link **dicetak ke console backend**. Belum ada SMTP di project ini — halaman
+  ForgotPassword menampilkan catatan jujur soal ini.
 
-### Pending — Tahap 2 (frontend auth)
+### Yang sudah selesai (frontend) — commit `ed02ed9`
 
-Belum ada satupun dari ini yang dikerjakan:
+| Hal | Catatan |
+|-----|---------|
+| `Login.tsx` | card akun demo + autofill + placeholder `admin@...`/`admin123` dihapus; link "Lupa password?" + "Belum punya akun?"; divider + 3 tombol OAuth (SVG inline brand color, klik → toast "Fitur OAuth sedang dikembangkan"); redirect balik via `location.state.from` |
+| `Register.tsx` (baru) | nama/email/password/konfirmasi; validasi client (email format, password min 8, konfirmasi sama); auto-login → `/dashboard` karena balasan register membawa token |
+| `ForgotPassword.tsx` + `ResetPassword.tsx` (baru) | `ResetPassword` baca `:token` dari URL; sukses → toast + `/login`; error → tautan "Minta link baru" |
+| `hooks/useAuth.tsx` (baru) | `AuthProvider` (hydrate sekali saat mount) + `useAuth()` → `{id, email, name, role, isLoading, isAuthenticated, isAdmin, login, register, logout}`; state tetap di `store/authStore.ts` (Zustand), hook cuma pembungkus |
+| Token localStorage | kunci diganti `auth-token`; migrasi otomatis dari kunci lama `greenhouse.token` |
+| `components/auth/ProtectedRoute.tsx` (baru) | render `AppShell` + anak; saat `checking` → skeleton; belum login → redirect `/login` dengan `state.from` |
+| `components/auth/AdminOnly.tsx` (baru) | guard UI; komentar eksplisit bahwa garda sesungguhnya tetap `requireAdmin` di backend |
+| `App.tsx` | `<AuthProvider>` dibungkus di dalam `ToastProvider`; rute publik `/`, `/login`, `/register`, `/forgot-password`, `/reset-password/:token`; rute lain dibungkus `ProtectedRoute`; `RequireAuth` lokal + hydrate di `App` dihapus |
+| `AppShell.tsx` | menu "Beranda" dihapus (logo `Link to="/"`, aria "kembali ke beranda"); kartu profil (avatar inisial + nama + badge: admin hijau `#052E16/#4ADE80`, operator abu `white/15`) di sidebar; tombol "Keluar" di footer (logout → `/`); aksi dropdown "Keluar" ikut ke `/` |
+| Role-based UI | toggle aktuator disabled untuk operator (tooltip "Hanya admin") via prop `restricted` di `ActuatorControl`; `ModeToggle` ikut dikunci (backend `/control/mode` kini admin-only); `Pengaturan`: operator hanya lihat Profil + form ganti password, section kalibrasi/threshold/telegram/restart di-render hanya untuk admin |
+| Verifikasi | `npm run typecheck` bersih, `npm run build` ✓ (40.98s), alur API diverifikasi manual (lihat di bawah) |
 
-- `Login.tsx`: hapus card akun demo + autofill, tambah link "Lupa Password?" dan
-  "Belum punya akun?", divider + 3 tombol OAuth (Option A: brand color, klik →
-  toast "Fitur OAuth sedang dikembangkan")
-- `Register.tsx` (baru): nama/email/password/konfirmasi, auto-login → `/dashboard`
-- `ForgotPassword.tsx` (baru) dan `ResetPassword.tsx` (baru, token dari URL)
-- `components/auth/ProtectedRoute.tsx` dan `AdminOnly.tsx` (baru)
-- `hooks/useAuth.ts` (baru): token di localStorage key `auth-token`
-- `App.tsx`: route `/register`, `/forgot-password`, `/reset-password/:token` + `<AuthProvider>`
-- `AppShell.tsx`: hapus menu "Beranda", bungkus logo dengan `<Link to="/">`,
-  badge role di profil user (admin = hijau, operator = abu), logout → `/`
-- Role-based UI: toggle aktuator disabled untuk operator (tooltip "Hanya admin");
-  di `Pengaturan` operator hanya lihat profil + ubah password sendiri
-- Verifikasi: `npm run typecheck` + `npm run build` frontend
+### Verifikasi alur auth (manual via API, 6 Okt)
+
+```
+admin login        -> 200  (admin@greenhouse.com / admin123)
+admin /auth/me     -> 200  role: admin
+register operator  -> 201  (nama/email/password → langsung dapat token)
+admin GET /settings-> 200
+operator /settings -> 200  (baca; SAVE tetap khusus admin — UI telah menyembunyikannya)
+operator /control/actuator, /mode, /restart, /notifications/telegram/test -> 403
+operator change-password (password lama benar) -> 200 "Password berhasil diganti."
+operator change-password (password lama salah) -> 401
+anon GET /settings -> 401
+```
 
 ### Kondisi repo yang sudah jadi modal
 
@@ -438,3 +453,6 @@ Belum ada satupun dari ini yang dikerjakan:
   disembunyikan untuk operator (brief menyebutnya, tapi belum ada).
 - Tidak ada dependency OAuth. Tombol Google/GitHub/Facebook pakai Option A:
   tampil dengan brand color, klik → toast "sedang dikembangkan".
+
+_Status di atas menggantikan daftar "Pending — Tahap 2 (frontend auth)" yang lama;
+seluruh butir di daftar itu sudah dikerjakan._
