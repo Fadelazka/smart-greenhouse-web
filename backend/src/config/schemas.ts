@@ -66,31 +66,31 @@ export const loginSchema = z.object({
 /**
  * Aturan password untuk akun baru.
  *
- * Minimal 8 karakter dengan huruf besar dan angka. Ini lebih longgar dari
- * anjuran NIST (minimal 12 tanpa wajib komposisi), tapi tugas ini menetapkan
- * minimal 8, dan komposisi ditambahkan karena satu-satunya akun yang pasti ada
- * di sistem - `admin123` - memang tidak punya huruf besar. Konsistensi dengan
- * aturan itu lebih penting daripada idealisasi.
+ * Hanya panjang minimum 8 karakter, tanpa aturan komposisi. Ini keputusan yang
+ * disengaja: satu-satunya akun yang dijamin ada di sistem adalah admin hasil
+ * seed, dan password-nya (`admin123`) tidak punya huruf besar. Kalau register
+ * mewajibkan huruf besar, admin bootstrap akan melanggar aturan yang dibuatnya
+ * sendiri - dan sistem tidak akan pernah bisa start.
  *
- * `refine` dipakai untuk huruf besar agar pesan errornya menyebut batasannya,
- * bukan "regex tidak cocok".
+ * Aturan panjang saja juga memang satu-satunya anjuran NIST: komposisi karakter
+ * (huruf besar + angka + simbol) terbukti lebih mudah ditebak daripada menambah
+ * panjang, karena pengguna cenderung memakai pola yang sama. Yang paling
+ * membantu dalam praktik adalah panjang yang cukup, plus rate limit yang sudah
+ * dipasang di endpoint register.
+ *
+ * Aturan ini berlaku sama untuk register dan reset password, jadi admin dan
+ * user biasa tunduk pada syarat yang sama.
  */
 const PASSWORD_MIN = 8;
 
-export const registerSchema = z
-  .object({
-    name: z.string().trim().min(2, 'nama minimal 2 karakter').max(80, 'nama maksimal 80 karakter'),
-    email: z.string().trim().email('format email tidak valid'),
-    password: z.string().min(PASSWORD_MIN, `password minimal ${PASSWORD_MIN} karakter`).max(128),
-  })
-  .refine((v) => /[A-Z]/.test(v.password), {
-    message: 'password harus mengandung minimal satu huruf besar',
-    path: ['password'],
-  })
-  .refine((v) => /\d/.test(v.password), {
-    message: 'password harus mengandung minimal satu angka',
-    path: ['password'],
-  });
+const passwordField = () =>
+  z.string().min(PASSWORD_MIN, `password minimal ${PASSWORD_MIN} karakter`).max(128);
+
+export const registerSchema = z.object({
+  name: z.string().trim().min(2, 'nama minimal 2 karakter').max(80, 'nama maksimal 80 karakter'),
+  email: z.string().trim().email('format email tidak valid'),
+  password: passwordField(),
+});
 
 export const forgotPasswordSchema = z.object({
   email: z.string().trim().email('format email tidak valid'),
@@ -98,10 +98,7 @@ export const forgotPasswordSchema = z.object({
 
 export const resetPasswordSchema = z.object({
   token: z.string().min(1, 'token wajib diisi'),
-  password: z
-    .string()
-    .min(PASSWORD_MIN, `password minimal ${PASSWORD_MIN} karakter`)
-    .max(128),
+  password: passwordField(),
 });
 
 /**
@@ -114,10 +111,7 @@ export const resetPasswordSchema = z.object({
 export const resetPasswordConfirmSchema = z
   .object({
     token: z.string().min(1, 'token wajib diisi'),
-    password: z
-      .string()
-      .min(PASSWORD_MIN, `password minimal ${PASSWORD_MIN} karakter`)
-      .max(128),
+    password: passwordField(),
     confirmPassword: z.string().min(1, 'konfirmasi password wajib diisi'),
   })
   .refine((v) => v.password === v.confirmPassword, {

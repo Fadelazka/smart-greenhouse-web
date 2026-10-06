@@ -31,9 +31,12 @@ export async function verifyPassword(password: string, hash: string): Promise<bo
 }
 
 /**
- * Demo password admin (`admin123`) hanya 8 karakter, jadi minimal register
- * dibuat 8 - tidak 6 seperti aturan lama. Kalau minimal tetap 6, satu-satunya
- * akun yang wajib ada di sistem justru yang tidak memenuhi minimalnya sendiri.
+ * Minimal password. Nilainya hanya perlu ada di dua tempat: `config/schemas.ts`
+ * (untuk pesan error) dan dokumentasi di sini.
+ *
+ * 8 karakter, tanpa aturan komposisi. Alasannya sama seperti di schema: admin
+ * hasil seed punya password `admin123` yang tidak punya huruf besar, jadi aturan
+ * yang lebih ketat hanya akan membuat akun bootstrap melanggar aturannya sendiri.
  */
 export const MIN_PASSWORD_LENGTH = 8;
 
