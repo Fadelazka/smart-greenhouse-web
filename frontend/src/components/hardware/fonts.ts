@@ -41,3 +41,23 @@ export const FONT_MONO = mono500;
 
 /** JetBrains Mono 700, untuk marking silkscreen yang harus terbaca. */
 export const FONT_MONO_BOLD = mono700;
+
+/**
+ * Karakter yang diizinkan untuk `<Text>` 3D.
+ *
+ * Nilai ini diteruskan sebagai prop `characters` ke troika supaya dia tidak
+ * pernah perlu mencari glyph di luar font ini. Kalau `characters` dibiarkan
+ * kosong, troika memakai set Basic Latin bawaannya dan, begitu ada karakter di
+ * luar font, akan memakai resolver unicode-font yang menarik daftar font dari
+ * CDN jsdelivr - persis hal yang dijelaskan di bagian atas file ini.
+ *
+ * Karena itu karakter seperti tanda panah, bullet, dan tanda seru bergaya
+ * Unicode TIDAK boleh masuk ke sini, dan label pun tidak boleh memakainya.
+ * Status komponen cukup ditunjukkan lewat warna teks, bukan lewat glyph.
+ *
+ * Semua `shortName` di `hardwareData.ts` harus tercakup daftar ini.
+ */
+export const LABEL_CHARACTERS =
+  ' !"#$%&\'()*+,-./0123456789:;<=>?@' +
+  'ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`' +
+  'abcdefghijklmnopqrstuvwxyz{|}~';

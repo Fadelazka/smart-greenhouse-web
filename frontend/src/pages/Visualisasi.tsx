@@ -3,8 +3,12 @@ import { useNavigate } from 'react-router-dom';
 import { useSensorStore } from '../store/sensorStore';
 import { useReducedMotion } from '../hooks/useReducedMotion';
 import { GreenhouseCanvas, useOrbitControls } from '../components/three/GreenhouseScene';
+import { FpsMeter, useFpsFlag } from '../components/three/FpsMeter';
+import { useAdaptiveQuality } from '../components/three/sceneQuality';
+import { useInView } from '../hooks/useInView';
 import { BedTooltip } from '../components/three/PlantBed';
 import { HardwareSection } from '../components/hardware/HardwareScene';
+import { PageBackground } from '../components/layout/PageBackground';
 import {
   CONDITION_LABEL,
   bedCondition,
@@ -18,8 +22,10 @@ import {
  *
  * Halaman ini di-lazy-load di App.tsx supaya three.js tidak masuk main bundle.
  *
- * Mode layar penuh: sidebar dan header disembunyikan oleh AppShell untuk rute
- * ini, jadi halaman wajib menyediakan tombol keluar sendiri.
+ * Rute ini memakai AppShell normal: sidebar dan header tetap terlihat, jadi
+ * halaman ini bukan lagi mode layar penuh. Tombol "Kembali" dan tombol reset
+ * tetap disediakan karena scene-nya tinggi dan tombol reset tidak ada di
+ * sidebar.
  *
  * Soal data: perangkat hanya punya satu sensor kelembapan tanah, jadi ketiga
  * bed memakai bacaan yang sama. Tidak ada angka per bed yang dikarang - kalau
@@ -40,6 +46,16 @@ export default function Visualisasi() {
   const [selected, setSelected] = useState<BedId | null>(null);
   const [cursor, setCursor] = useState({ x: 0, y: 0 });
   const controlsRef = useOrbitControls();
+
+    /*
+    Scene ini dan scene perangkat keras berada di halaman yang sama. Tanpa
+    keduanya tahu apakah mereka sedang terlihat, keduanya merender terus
+    walaupun pengguna hanya melihat salah satunya, dan keduanya berebut kuota
+    WebGL context.
+  */
+  const [stageRef, stageInView] = useInView<HTMLDivElement>();
+  const showFps = useFpsFlag();
+  const { tier, fps } = useAdaptiveQuality(stageInView);
 
   // Satu objek reading dipakai ketiga bed: sensor tanahnya memang satu.
   const shared: BedReading = useMemo(
@@ -74,10 +90,7 @@ export default function Visualisasi() {
   }, [controlsRef]);
 
   /**
-   * Keluar dari mode layar penuh.
-   *
-   * Tombol ini wajib ada: AppShell menyembunyikan sidebar dan header di rute
-   * ini, jadi tanpa tombol keluar user hanya bisa kembali lewat address bar.
+   * Kembali ke halaman sebelumnya.
    *
    * `navigate(-1)` dipakai supaya user kembali ke halaman yang ia buka sebelum
    * masuk ke sini. Tapi kalau halaman ini dibuka langsung (misal setelah
@@ -103,16 +116,31 @@ export default function Visualisasi() {
   const hoverCondition: BedCondition | null = hovered === null ? null : conditions[hovered];
 
   return (
-    /*
-      Kolom yang bisa digulir, bukan `absolute inset-0` seperti sebelumnya.
+    <div className="relative">
+      {/*
+        Background dekoratif. sibling, bukan pembungkus: kalau konten
+        dibungkus di dalam elemen `absolute` + `pointer-events-none`,
+        seluruh halaman ikut kehilangan klik dan tidak bisa digulir.
+      */}
+      <PageBackground variant="visualization" />
 
-      Section greenhouse tetap setinggi satu layar di paling atas supaya
-      scene-nya tidak berubah, lalu section perangkat keras mengalir di bawahnya.
-      `AppShell` membuat area `main` pada rute ini scrollable
-      (`min-h-dvh overflow-y-auto`) supaya bagian bawahnya bisa dijangkau.
-    */
-    <div className="flex min-h-dvh flex-col">
-      <div className="relative h-dvh shrink-0">
+      <div className="relative z-10 flex flex-col">
+        {/*
+          Tinggi dipotong `pt` AppShell (5rem untuk bar status melayang) plus
+          `pb` section (1rem), supaya scene mengisi layar tanpa sisa scrollbar
+          yang tidak perlu.
+
+          Lebarnya penuh sampai batas sidebar: tidak ada `max-w` di sini. appui
+          juga menjalankan halaman ini dalam mode full-bleed, jadi padding
+          horizontal halaman dimatikan. Rounded hanya di sisi kiri supaya
+          garis sidebar terlihat bersih di kanan, dan hilang di layar sempit
+          ketika scene menyentuh tepi.
+        */}
+        <div
+          ref={stageRef}
+          className="relative h-[calc(100dvh-6rem)] min-h-[420px] w-full shrink-0 overflow-hidden lg:rounded-l-2xl"
+        >
+        <FpsMeter enabled={showFps} fps={fps} tier={tier} paused={!stageInView} />
         <GreenhouseCanvas
           readings={readings}
           conditions={conditions}
@@ -121,6 +149,8 @@ export default function Visualisasi() {
           onSelectBed={onSelectBed}
           selected={selected}
           controlsRef={controlsRef}
+          quality={tier}
+          active={stageInView}
         />
 
         {hovered !== null && hoverCondition !== null && (
@@ -133,11 +163,9 @@ export default function Visualisasi() {
         )}
 
         {/*
-          Judul melayang di kiri atas, bukan memotong tinggi canvas.
-
-          Tombol keluar ada karena sidebar dan header disembunyikan di mode
-          fullscreen. Tanpa ini, user tidak punya cara kembali ke halaman lain
-          selain address bar browser.
+          Judul melayang di kiri atas. Sidebar dan header AppShell tetap
+          terlihat di rute ini, jadi tombol Kembali di sini hanya pintasan:
+          user tidak harus membidik menu di sidebar.
         */}
         <div className="pointer-events-none absolute left-4 top-4 z-10 flex max-w-[min(24rem,60vw)] items-start gap-2">
           <button
@@ -189,6 +217,7 @@ export default function Visualisasi() {
 
       {/* Di bawah scene greenhouse: devices keras dengan wiring dan statusnya. */}
       <HardwareSection still={still} />
+      </div>
     </div>
   );
 }

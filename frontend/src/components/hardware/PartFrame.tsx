@@ -1,9 +1,9 @@
 import { createContext, useContext, useRef, type ReactNode } from 'react';
 import { useFrame } from '@react-three/fiber';
-import { Html } from '@react-three/drei';
 import { MathUtils } from 'three';
 import type { Group, Mesh, MeshStandardMaterial } from 'three';
 import { STATUS_COLOR } from './hardwareData';
+import { PartLabel } from './PartLabel';
 import type { HardwareComponentId, HardwareStatus } from '@/types';
 
 /**
@@ -104,17 +104,7 @@ export function PartFrame({
     >
       <StatusContext.Provider value={{ status, active }}>{children}</StatusContext.Provider>
 
-      {/* Label kecil di atas komponen, selalu menghadap kamera. */}
-      <Html position={[0, labelHeight, 0]} center distanceFactor={9} zIndexRange={[10, 0]}>
-        <span className="pointer-events-none flex select-none items-center gap-1 whitespace-nowrap rounded-full border border-white/15 bg-black/70 px-2 py-0.5 font-[family-name:var(--font-mono)] text-[11px] text-white/90 backdrop-blur-sm">
-          {status !== 'normal' && (
-            <span aria-hidden style={{ color: STATUS_COLOR[status] }}>
-              ⚠
-            </span>
-          )}
-          {shortName}
-        </span>
-      </Html>
+      <PartLabel id={id} shortName={shortName} status={status} labelHeight={labelHeight} />
     </group>
   );
 }

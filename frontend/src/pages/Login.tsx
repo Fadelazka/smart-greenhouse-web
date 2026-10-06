@@ -4,7 +4,6 @@ import { Sprout, Loader2, LogIn } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { useAuthStore } from '@/store/authStore';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
-import { IntroOverlay } from '@/components/intro/IntroOverlay';
 import { LoginBackdrop } from '@/components/layout/AppShell';
 import { api, setToken } from '@/lib/api';
 import type { PublicUser } from '@/types';
@@ -59,7 +58,6 @@ export function Login() {
 
   return (
     <>
-      <IntroOverlay />
       <LoginBackdrop>
       <motion.div
         initial={reducedMotion ? false : { opacity: 0, y: 20 }}

@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react';
 import { Power, RotateCcw, Save, TriangleAlert } from 'lucide-react';
 import { IntegrationsPanel } from '@/components/settings/IntegrationsPanel';
+import { PenggunaanGuide } from '@/components/settings/PenggunaanGuide';
 import { api } from '@/lib/api';
 import { SENSOR_META, type Calibration, type SensorName, type Thresholds } from '@/types';
 import { useAuthStore } from '@/store/authStore';
 import { useSensorStore } from '@/store/sensorStore';
+import { PageBackground } from '@/components/layout/PageBackground';
 
 const SENSORS: SensorName[] = ['suhu', 'humUdara', 'humTanah'];
 
@@ -93,7 +95,7 @@ export function Pengaturan() {
 
       await api.saveThresholds(thresholds);
       await api.saveCalibration(safeCalibration);
-      setStatus('Threshold dan kalibrasi berhasil disimpan dan dikirim ke ESP32.');
+      setStatus('Batas otomatis dan kalibrasi berhasil disimpan dan dikirim ke ESP32.');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Gagal menyimpan pengaturan');
     } finally {
@@ -123,14 +125,17 @@ export function Pengaturan() {
     return `${minutes} menit`;
   })();
 
-  return (
-    <div className="mx-auto max-w-4xl">
+return (
+    <>
+      <PageBackground variant="settings" />
+      <div className="relative z-10 mx-auto max-w-4xl pt-4 pb-8">
       <header className="mb-5">
         <h1 className="font-[family-name:var(--font-display)] text-[clamp(20px,3vw,28px)]">
           Pengaturan
         </h1>
         <p className="mt-1 text-[14px] text-[color:var(--color-fg-muted)]">
-          Batas ideal sensor dan offset kalibrasi. Nilai dikirim ke ESP32 lewat topik config.
+          Batas otomatis per sensor dan kalibrasi. Nilai dikirim ke ESP32 lewat topik
+          config.
         </p>
       </header>
 
@@ -139,8 +144,8 @@ export function Pengaturan() {
           <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
           <span>
             Anda masuk sebagai <strong>{user?.role ?? 'operator'}</strong>. Hanya admin yang
-            dapat menyimpan perubahan threshold, me-restart perangkat, dan mengirim pesan uji
-            Telegram.
+            dapat menyimpan perubahan batas otomatis, me-restart perangkat, dan mengirim
+            pesan uji Telegram.
           </span>
         </p>
       )}
@@ -157,7 +162,7 @@ export function Pengaturan() {
       <div className="flex flex-col gap-4">
         <section className="glass flex flex-col gap-6 p-5">
           <fieldset disabled={!isAdmin || pending} className="flex flex-col gap-5">
-            <legend className="text-[15px] font-medium">Batas ideal</legend>
+            <legend className="text-[15px] font-medium">Batas otomatis</legend>
 
             {SENSORS.map((sensor) => {
               const meta = SENSOR_META[sensor];
@@ -166,7 +171,7 @@ export function Pengaturan() {
                   <div>
                     <p className="text-[14px] font-medium">{meta.label}</p>
                     <p className="text-[12px] text-[color:var(--color-fg-subtle)]">
-                      Nilai di luar rentang ini memicu alert otomatis.
+                      Di luar batas ini, sistem mengirim peringatan otomatis.
                     </p>
                   </div>
                   <label className="flex flex-col gap-1 text-[12px] text-[color:var(--color-fg-muted)]">
@@ -352,6 +357,7 @@ export function Pengaturan() {
 
         <IntegrationsPanel isAdmin={isAdmin} />
 
+        <PenggunaanGuide />
         <section className="glass flex flex-col gap-2 p-5">
           <h2 className="text-[15px] font-medium">Tentang sistem</h2>
           <p className="text-[13px] text-[color:var(--color-fg-muted)]">
@@ -365,5 +371,6 @@ export function Pengaturan() {
         </section>
       </div>
     </div>
+    </>
   );
 }

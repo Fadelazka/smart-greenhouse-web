@@ -86,7 +86,18 @@ export type ActivityEvent = ActivityRow;
  * `hardwareStatusChangeSchema` backend - kalau salah satu berubah, yang lain
  * harus ikut berubah supaya POST-nya ditolak diam-diam, bukan error 500.
  */
-export type HardwareComponentId = 'esp32' | 'dht22' | 'potentiometer' | 'relay' | 'lcd';
+export type HardwareComponentId =
+  | 'esp32'
+  | 'dht22'
+  | 'potentiometer'
+  | 'relay'
+  | 'lcd'
+  | 'oled'
+  | 'ldr'
+  | 'ultrasonic'
+  | 'fan'
+  | 'pump'
+  | 'growLight';
 
 /**
  * Status kesehatan komponen. `normal` tidak berkedip, `warning` kuning dengan
@@ -248,6 +259,50 @@ export type WeatherConfigStatus = {
   enabled: boolean;
   configuredLocation: { lat: number; lon: number; place: string } | null;
 };
+
+// ===== Data BPS di beranda (Area 6) =====
+
+/**
+ * Id metrik. Dipakai sebagai kunci pemetaan ikon dan warna, jadi nilainya
+ * tidak boleh diubah tanpa menyesuaikan komponennya.
+ */
+export type BpsMetricId =
+  | 'padi'
+  | 'jagung'
+  | 'hortikultura'
+  | 'petaniMilenial'
+  | 'luasPanen'
+  | 'teknologiModern';
+
+export type BpsMetric = {
+  id: BpsMetricId;
+  label: string;
+  /** Angka utama, sudah dibulatkan oleh backend. */
+  value: number;
+  /** Satuan yang tampil di bawah angka, terpisah supaya formatnya seragam. */
+  unit: string;
+  /** Persentase perubahan terhadap periode sebelumnya. */
+  trend: number;
+  /** Catatan singkat sumber angka ini. */
+  note: string;
+};
+
+export type BpsPayload = {
+  /** `live` = dari BPS, `fallback` = angka acuan lokal. */
+  source: 'live' | 'fallback';
+  fetchedAt: string;
+  /** Rilis BPS yang jadi acuan, contoh "2025". */
+  period: string;
+  metrics: BpsMetric[];
+};
+
+export type BpsResult =
+  | { enabled: true; stale: boolean; data: BpsPayload }
+  | {
+      enabled: false;
+      reason: 'no-key' | 'bad-key' | 'upstream-error';
+      hint: string;
+    };
 
 // ===== Notifikasi Telegram (F3.4) =====
 

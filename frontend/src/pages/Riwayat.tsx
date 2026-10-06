@@ -6,6 +6,7 @@ import { TimeRangePicker } from '@/components/history/TimeRangePicker';
 import { useSensorStore } from '@/store/sensorStore';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { api, getToken } from '@/lib/api';
+import { PageBackground } from '@/components/layout/PageBackground';
 import {
   SENSOR_META,
   type HistoryPeriod,
@@ -232,8 +233,10 @@ export function Riwayat() {
     }
   }
 
-  return (
-    <div className="mx-auto max-w-7xl">
+return (
+    <>
+      <PageBackground variant="history" />
+      <div className="relative z-10 mx-auto max-w-7xl pt-4 pb-8">
       <header className="mb-5 flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="font-[family-name:var(--font-display)] text-[clamp(20px,3vw,28px)]">Riwayat</h1>
@@ -477,5 +480,6 @@ export function Riwayat() {
         </section>
       )}
     </div>
+    </>
   );
 }

@@ -378,8 +378,8 @@ function encodeFrames(args) {
 async function main() {
   mkdirSync(OUT_DIR, { recursive: true });
 
-  const mp4Path = resolve(OUT_DIR, 'greenhouse-intro.mp4');
-  const webmPath = resolve(OUT_DIR, 'greenhouse-intro.webm');
+const mp4Path = resolve(OUT_DIR, 'intro.mp4');
+const webmPath = resolve(OUT_DIR, 'intro.webm');
 
   process.stdout.write(
     `Render ${FRAMES} frame (${WIDTH}x${HEIGHT} @ ${FPS}fps, loop ${LOOP}s)...\n`,

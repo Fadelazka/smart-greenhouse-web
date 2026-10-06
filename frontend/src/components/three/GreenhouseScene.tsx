@@ -4,6 +4,7 @@ import { OrbitControls } from '@react-three/drei';
 import { DayNightCycle, GreenhouseStructure } from './GreenhouseStructure';
 import { ControllerStation } from './ControllerStation';
 import { PlantBed } from './PlantBed';
+import { DPR_BY_TIER, ResumeOnActivate, type QualityTier } from './sceneQuality';
 import type { BedCondition, BedId, BedReading } from './sceneData';
 
 const BED_POSITIONS: Array<[number, number, number]> = [
@@ -18,14 +19,18 @@ export type OrbitHandle = React.ComponentRef<typeof OrbitControls>;
 /**
  * Canvas 3D greenhouse.
  *
- * `frameloop` dipilih adaptif: "demand" saat pengguna meminta reduced motion
- * sehingga GPU ikut idle, dan "always" saat animasi perlu berjalan. Tradeoff
- * ini disengaja: PLANNING.md 9.2 menyarankan demand demi hemat GPU, tetapi
- * siklus siang-malam dan Goyang daun butuh frame terus-menerus.
+ * `frameloop` punya tiga keadaan, bukan dua:
  *
- * `dpr` dibatasi [1, 1.5], sama seperti HardwareScene. Layar retina 3x tidak
- * menambah informasi visual pada scene ini, hanya memboroskan piksel, dan
- * scene greenhouse punya banyak panel kaca transmissive yang mahal dirender.
+ *   "never"  canvas sedang di luar layar, jangan gambar sama sekali
+ *   "demand" pengguna meminta reduced motion
+ *   "always" animated dan sedang terlihat
+ *
+ * Keadaan pertama adalah yang paling penting untuk FPS. Halaman Visualisasi
+ * menumpuk tiga canvas sekaligus dan semuanya akan merender terus tanpa itu.
+ *
+ * `dpr` mengikuti tingkat kualitas, bukan angka tetap. Kaca greenhouse memakai
+ * `transmission`, dan biayanya sebanding dengan jumlah piksel: menurunkan dpr
+ * adalah cara paling langsung memangkas fill-rate tanpa mengubah tampilan.
  */
 export function GreenhouseCanvas({
   readings,
@@ -35,6 +40,8 @@ export function GreenhouseCanvas({
   onSelectBed,
   selected,
   controlsRef,
+  quality = 'tinggi',
+  active = true,
 }: {
   readings: Record<BedId, BedReading>;
   conditions: Record<BedId, BedCondition>;
@@ -43,19 +50,25 @@ export function GreenhouseCanvas({
   onSelectBed: (id: BedId) => void;
   selected: BedId | null;
   controlsRef: React.RefObject<OrbitHandle | null>;
+  quality?: QualityTier;
+  active?: boolean;
 }) {
+  const frameloop = !active ? 'never' : still ? 'demand' : 'always';
+
   return (
     <Canvas
-      shadows
-      dpr={[1, 1.5]}
-      frameloop={still ? 'demand' : 'always'}
+      shadows={quality !== 'rendah'}
+      dpr={DPR_BY_TIER[quality]}
+      frameloop={frameloop}
       camera={{ position: [6.4, 4.6, 8.2], fov: 42, near: 0.1, far: 120 }}
-      gl={{ antialias: true, powerPreference: 'high-performance' }}
+      gl={{ antialias: quality === 'tinggi', powerPreference: 'high-performance' }}
       onCreated={({ gl }) => gl.setClearColor('#0d1117')}
     >
+      <ResumeOnActivate active={active} />
+
       <Suspense fallback={null}>
         <DayNightCycle still={still} />
-        <GreenhouseStructure still={still} />
+        <GreenhouseStructure still={still} quality={quality} />
         <ControllerStation />
 
         {BED_POSITIONS.map((pos, i) => {

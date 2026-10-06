@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Bloom, EffectComposer, SMAA, ToneMapping, Vignette } from '@react-three/postprocessing';
 import { ToneMappingMode } from 'postprocessing';
+import type { QualityTier } from '../three/sceneQuality';
 
 /**
  * Stack post-processing untuk scene hardware.
@@ -39,7 +40,13 @@ function useBloomDisabled(): boolean {
   return disabled;
 }
 
-export function PostEffects({ enabled = true }: { enabled?: boolean }) {
+export function PostEffects({
+  enabled = true,
+  quality = 'tinggi',
+}: {
+  enabled?: boolean;
+  quality?: QualityTier;
+}) {
   const bloomDisabled = useBloomDisabled();
 
   // `enabled` dimatikan seluruhnya saat reduced motion? Tidak. Reduced motion
@@ -58,11 +65,12 @@ export function PostEffects({ enabled = true }: { enabled?: boolean }) {
       // render penuh tambahan dari scene, jadi dilewati.
       enableNormalPass={false}
     >
-      {/*
+{/*
         Bloom dimatikan lewat `?fx=nobloom` (tanpa rebuild) kalau FPS di bawah
-        50. Vignette + SMAA tetap jalan sesuai roteiro mitigasi.
+        50, dan juga otomatis pada mutu `rendah`. Vignette + SMAA tetap jalan
+        sesuai urutan mitigasi.
       */}
-      {!bloomDisabled && (
+      {!bloomDisabled && quality !== 'rendah' && (
         <Bloom
           intensity={0.3}
           // Di input linear, bukan 0-1. Lihat catatan di atas.

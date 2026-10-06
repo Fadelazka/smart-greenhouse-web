@@ -1,11 +1,18 @@
 import { Suspense, useRef } from 'react';
 import { Canvas, useFrame } from '@react-three/fiber';
+import { DPR_BY_TIER, ResumeOnActivate, type QualityTier } from '../three/sceneQuality';
 import type { Group } from 'three';
 import { Esp32Model } from './Esp32Model';
 import { Dht22Model } from './Dht22Model';
 import { PotentiometerModel } from './PotentiometerModel';
 import { RelayModel } from './RelayModel';
 import { LcdModel } from './LcdModel';
+import { OledModel } from './OledModel';
+import { LdrModel } from './LdrModel';
+import { UltrasonicModel } from './UltrasonicModel';
+import { FanModel } from './FanModel';
+import { PumpModel } from './PumpModel';
+import { GrowLightModel } from './GrowLightModel';
 import { selectReading, useSensorStore } from '@/store/sensorStore';
 import { cn } from '@/lib/utils';
 import type { HardwareComponentId } from '@/types';
@@ -51,24 +58,38 @@ const MINI_SCALE: Record<HardwareComponentId, number> = {
   potentiometer: 2.3,
   relay: 1.6,
   lcd: 1.2,
+  oled: 2.0,
+  ldr: 3.0,
+  ultrasonic: 2.0,
+  fan: 1.0,
+  pump: 2.5,
+  growLight: 1.5,
 };
 
 /**
  * Bingkai rakitan, diturunkan dari posisi di `hardwareData`.
  *
- * Zentroid positionalnya (x 0.205, z 1.23), bukan titik asal. Versi lama memakai
- * offset tebakan sehingga pusat rakitan berakhir di (-0.158, -0.627): rakitan
- * terdorong ke belakang dan ke kiri, sehingga terlihat melayang gantung di
- * tengah bingkai. Offset di bawah dihitung dari centroidnya supaya berputar
- * tepat di titik asal.
+ * Footprint rakitan sekarang (lihat `LAYOUT`): x -4.49 sampai 5.19, z -3.9 sampai
+ * 4.17. Jadi titik beratnya (0.35, 0.135), bukan titik asal. Offset di bawah
+ * dihitung dari titik berat itu supaya rakitan berputar tepat di pusat bingkai.
+ *
+ * Skala 0.3 dipilih dari ukuran, bukan dari perkiraan. Canvas pratinjau memakai
+ * kamera di z 4 dengan fov 40, jadi tinggi yang terlihat di pusat bingkai adalah
+ * 2 x 4 x tan(20 derajat) = 2.91 unit. Rakitan setinggi 2.73 (growLight di
+ * y 2.4) harus muat dengan sedikit ruang, jadi skalahya 0.3: 2.73 x 0.3 = 0.82.
+ * Lebarnya 9.68 x 0.3 = 2.9, pas di bingkai yang juga 2.91 - jadi rakitan
+ * mengisi bingkai tanpa keluar tepi saat diputar.
  */
-const ASSEMBLY_SCALE = 0.62;
-const ASSEMBLY_CENTER: [number, number] = [0.205, 1.23];
+const ASSEMBLY_SCALE = 0.3;
+const ASSEMBLY_CENTER: [number, number] = [0.35, 0.135];
+/**
+ * Titik berat vertikal rakitan: setengah dari growLight yang melayang (y 2.4).
+ * Dipisah dari `ASSEMBLY_CENTER` karena itu nilai z, bukan tinggi.
+ */
+const ASSEMBLY_CENTER_Y = 1.35;
 const ASSEMBLY_OFFSET: [number, number, number] = [
   -ASSEMBLY_SCALE * ASSEMBLY_CENTER[0],
-  // Models duduk di bidang y=0 dengan tinggi sampai ~0.62, jadi titik berat
-  // vertikalnya sedikit di atas lantai.
-  -ASSEMBLY_SCALE * 0.25,
+  -ASSEMBLY_SCALE * ASSEMBLY_CENTER_Y,
   -ASSEMBLY_SCALE * ASSEMBLY_CENTER[1],
 ];
 
@@ -95,6 +116,8 @@ export function ComponentMiniPreview({
   still,
   size,
   className,
+  quality = 'tinggi',
+  active = true,
 }: {
   /** `null` untuk merakit seluruh komponen. */
   component: HardwareComponentId | null;
@@ -102,6 +125,10 @@ export function ComponentMiniPreview({
   /** Ukuran piksel tetap. Kosongkan supaya ikut lebar kolom (rasio 1:1). */
   size?: number;
   className?: string;
+  /** Tingkat kualitas dari scene utama, supaya canvas ini konsisten. */
+  quality?: QualityTier;
+  /** False saat panel ini sedang di luar layar. */
+  active?: boolean;
 }) {
   return (
     <div
@@ -116,15 +143,20 @@ export function ComponentMiniPreview({
     >
       <Canvas
         // `alpha` supaya gradien CSS di belakang terlihat lewat canvas.
-        gl={{ antialias: true, alpha: true }}
-        // Jarak 4.0 memberi margin di atas jarak minimum 3.43 untuk lebar
-        // rakitan pada skala 0.62, jadi tidak ada komponen yang terpotong tepi.
+        gl={{ antialias: quality === 'tinggi', alpha: true }}
+        // Jarak 4.0 tetap dipakai: pada skala rakitan yang baru (0.3), rakitan
+        // setinggi 0.82 dan selebar 2.9, jadi masih muat di tinggi 2.91 yang
+        // terlihat di pusat bingkai. Jarak ini juga yang dipakai pratinjau
+        // komponen tunggal lewat `MINI_SCALE`, jadi tidak diubah.
         camera={{ position: [0, 1.6, 4], fov: 40 }}
         // Batas dpr 1.5: panel ini cuma 160-280 piksel, dpr 3 tidak menambah
         // detail yang bisa dilihat tapi tetap menambah biaya fill-rate.
-        dpr={[1, 1.5]}
-        frameloop={still ? 'demand' : 'always'}
+        dpr={DPR_BY_TIER[quality]}
+        // Canvas ketiga di halaman Visualisasi. Tanpa `never` di luar layar,
+        // tiga WebGL context merender bersamaan padahal hanya satu terlihat.
+        frameloop={!active ? 'never' : still ? 'demand' : 'always'}
       >
+        <ResumeOnActivate active={active} />
         <Suspense fallback={null}>
           {/* Tanpa bayangan: panel sekecil ini tidak menampilkan bayangan
               yang berarti, tapi `castShadow` menambah satu render pass. */}
@@ -208,6 +240,12 @@ function Models({ only }: { only?: HardwareComponentId }) {
           pumpActive={pump === 'on'}
         />
       )}
+      {show('oled') && <OledModel />}
+      {show('ldr') && <LdrModel />}
+      {show('ultrasonic') && <UltrasonicModel />}
+      {show('fan') && <FanModel still={false} />}
+      {show('pump') && <PumpModel />}
+      {show('growLight') && <GrowLightModel />}
     </>
   );
 }

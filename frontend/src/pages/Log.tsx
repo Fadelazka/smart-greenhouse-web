@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Search, ScrollText } from 'lucide-react';
 import { TimelineEmpty, TimelineFilterChip, TimelineLog } from '@/components/log/TimelineLog';
+import { ErrorState } from '@/components/ui/EmptyState';
 import { api } from '@/lib/api';
 import { getSocket } from '@/lib/socket';
 import { SOCKET_EVENTS } from '@/store/sensorStore';
 import { ACTIVITY_META, type ActivityRow, type ActivityType } from '@/types';
+import { PageBackground } from '@/components/layout/PageBackground';
 
 const PAGE_SIZE = 50;
 /** Batas entri yang disimpan di state supaya timeline tidak tumbuh tanpa henti. */
@@ -32,9 +34,14 @@ export function Log() {
   const [loading, setLoading] = useState(true);
   const [group, setGroup] = useState<string | null>(null);
   const [query, setQuery] = useState('');
+  const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
+  // `load` dipakai ulang oleh tombol "Coba Lagi" di empty state, jadi efek awal
+  // memanggil fungsi yang sama alih-alih menduplikasi blok fetch-nya.
+  const load = useCallback(() => {
     let cancelled = false;
+    setLoading(true);
+    setError(null);
 
     void api
       .activity(PAGE_SIZE)
@@ -42,7 +49,9 @@ export function Log() {
         if (!cancelled) setEntries(result.entries);
       })
       .catch(() => {
-        if (!cancelled) setEntries([]);
+        if (cancelled) return;
+        setEntries([]);
+        setError('Log aktivitas tidak bisa dimuat. Cek koneksi ke server, lalu coba lagi.');
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -52,6 +61,8 @@ export function Log() {
       cancelled = true;
     };
   }, []);
+
+  useEffect(load, [load]);
 
   // Timeline harus tumbuh saat ada perintah baru dari dashboard atau halaman
   // Pengaturan, jadi listen langsung ke event activity:new. Dedupe per id
@@ -106,8 +117,10 @@ export function Log() {
     setQuery('');
   }, []);
 
-  return (
-    <div className="mx-auto max-w-7xl">
+return (
+    <>
+      <PageBackground variant="log" />
+      <div className="relative z-10 mx-auto max-w-7xl pt-4 pb-8">
       <header className="mb-5">
         <h1 className="font-[family-name:var(--font-display)] text-[clamp(20px,3vw,28px)]">
           Timeline Aktivitas
@@ -166,10 +179,16 @@ export function Log() {
         </div>
       )}
 
+      {error && (
+        <div className="mb-4">
+          <ErrorState message={error} onRetry={load} />
+        </div>
+      )}
+
       {loading ? (
         <TimelineLog entries={[]} loading />
       ) : entries.length === 0 ? (
-        <TimelineEmpty />
+        <TimelineEmpty onRetry={load} />
       ) : visible.length === 0 ? (
         <div className="glass grid place-items-center gap-2 px-5 py-12 text-center">
           <ScrollText className="size-8 text-[color:var(--color-fg-subtle)]" aria-hidden="true" />
@@ -189,5 +208,6 @@ export function Log() {
         <TimelineLog entries={visible} loading={false} />
       )}
     </div>
+    </>
   );
 }

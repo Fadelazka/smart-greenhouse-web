@@ -2,6 +2,10 @@ import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-route
 import { Suspense, lazy, useEffect } from 'react';
 import { AppShell } from '@/components/layout/AppShell';
 import { AlertBanner } from '@/components/alert/AlertBanner';
+import { ToastProvider } from '@/components/ui/toast';
+import { ErrorBoundary } from '@/components/ui/ErrorBoundary';
+import { TooltipProvider } from '@/components/ui/tooltip';
+import { OnboardingProvider } from '@/components/onboarding/OnboardingTour';
 import { Landing } from '@/pages/Landing';
 import { Login } from '@/pages/Login';
 import { Dashboard } from '@/pages/Dashboard';
@@ -20,10 +24,27 @@ import { useSocket } from '@/hooks/useSocket';
  */
 const Visualisasi = lazy(() => import('@/pages/Visualisasi'));
 
+/**
+ * Placeholder selagi chunk 3D diunduh.
+ *
+ * Rerangka, bukan teks saja: chunk three.js berukuran besar, jadi beberapa
+ * detik kosong tanpa bentuk apa pun terbaca seperti halaman rusak - persis
+ * masalah yang 보고 pengguna scalp soal halaman kosong.
+ */
 function RouteFallback() {
   return (
-    <div className="grid min-h-[60vh] place-items-center" role="status" aria-live="polite">
+    <div className="space-y-4" role="status" aria-live="polite">
       <p className="text-[14px] text-[color:var(--color-fg-muted)]">Menyiapkan scene 3D...</p>
+
+      <div className="skeleton h-[60vh] w-full rounded-2xl" />
+
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <div className="skeleton h-64 w-full rounded-2xl" />
+        <div className="space-y-4">
+          <div className="skeleton h-40 w-full rounded-2xl" />
+          <div className="skeleton h-20 w-full rounded-2xl" />
+        </div>
+      </div>
     </div>
   );
 }
@@ -61,6 +82,7 @@ function NotFound() {
 
 export function App() {
   useSocket();
+  const status = useAuthStore((s) => s.status);
 
   useEffect(() => {
     // Token yang tersimpan harus diverifikasi ke server sebelum UI dianggap
@@ -70,8 +92,23 @@ export function App() {
 
   return (
     <BrowserRouter>
-      <AlertBanner />
-      <Routes>
+      {/*
+        Provider ini di paling atas, bukan di dalam AppShell. AlertBanner
+        dirender di luar shell, jadi Tooltip yang dipakai di dalamnya akan
+        melempar error "must be used within TooltipProvider" - dan karena
+        tidak ada boundary di atasnya, seluruh aplikasi jadi blank.
+      */}
+      <TooltipProvider>
+      <ToastProvider>
+        {/*
+          Tour dibungkus di dalam BrowserRouter supaya boleh memakai
+          navigasi nanti, dan hanya diaktifkan setelah status
+          `authenticated` - sebelum itu user belum punya dashboard untuk
+          dijelaskan.
+        */}
+        <OnboardingProvider enabled={status === 'authenticated'}>
+        <AlertBanner />
+        <Routes>
         <Route path="/" element={<Landing />} />
         <Route path="/login" element={<Login />} />
         <Route
@@ -102,9 +139,17 @@ export function App() {
           path="/visualisasi"
           element={
             <RequireAuth>
-              <Suspense fallback={<RouteFallback />}>
-                <Visualisasi />
-              </Suspense>
+              {/*
+                Error boundary di dalam shell, bukan di luar. Scene 3D yang
+                gagal dirender harus mengurung diri sendiri; kalau boundary-nya
+                di luar AppShell, sidebar dan header ikut hilang dan user
+                kehilangan navigasi.
+              */}
+              <ErrorBoundary label="Visualisasi 3D">
+                <Suspense fallback={<RouteFallback />}>
+                  <Visualisasi />
+                </Suspense>
+              </ErrorBoundary>
             </RequireAuth>
           }
         />
@@ -125,6 +170,9 @@ export function App() {
           }
         />
       </Routes>
+        </OnboardingProvider>
+      </ToastProvider>
+      </TooltipProvider>
     </BrowserRouter>
   );
 }

@@ -5,6 +5,7 @@ import { useSensorStore } from '@/store/sensorStore';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { useAlertSound } from '@/hooks/useAlertSound';
 import { motion, AnimatePresence } from 'framer-motion';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 
 const AUTO_DISMISS_MS = 10_000;
 
@@ -126,29 +127,44 @@ export function AlertBanner() {
             </p>
           </div>
           <div className="flex shrink-0 flex-col gap-1">
-            <button
-              type="button"
-              onClick={toggleMuted}
-              aria-pressed={!muted}
-              title={muted ? 'Nyalakan bunyi alert' : 'Matikan bunyi alert'}
-              className="rounded-md p-1 text-[color:var(--color-fg-muted)] transition-colors hover:bg-[color:var(--color-surface-raised)] hover:text-[color:var(--color-fg)]"
-            >
-              {muted ? (
-                <VolumeX className="size-4" aria-hidden="true" />
-              ) : (
-                <Volume2 className="size-4" aria-hidden="true" />
-              )}
-              <span className="sr-only">{muted ? 'Nyalakan bunyi alert' : 'Matikan bunyi alert'}</span>
-            </button>
+            {/*
+Tombol ikon di sini tidak punya teks, jadi `aria-label` saja
+              tidak cukup untuk pengguna mouse: perlu sesuatu yang muncul saat
+              kursor mendekat. Tooltip memakai provider yang sudah dibungkus
+              AppShell.
+            */}
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <button
+                  type="button"
+                  onClick={toggleMuted}
+                  aria-pressed={!muted}
+                  aria-label={muted ? 'Nyalakan bunyi alert' : 'Matikan bunyi alert'}
+                  className="rounded-md p-1 text-[color:var(--color-fg-muted)] transition-colors hover:bg-[color:var(--color-surface-raised)] hover:text-[color:var(--color-fg)]"
+                >
+                  {muted ? (
+                    <VolumeX className="size-4" aria-hidden="true" />
+                  ) : (
+                    <Volume2 className="size-4" aria-hidden="true" />
+                  )}
+                </button>
+              </TooltipTrigger>
+              <TooltipContent>{muted ? 'Nyalakan bunyi alert' : 'Matikan bunyi alert'}</TooltipContent>
+            </Tooltip>
 
-            <button
-              type="button"
-              onClick={clearAlert}
-              aria-label="Tutup notifikasi"
-              className="rounded-md p-1 text-[color:var(--color-fg-muted)] transition-colors hover:bg-[color:var(--color-surface-raised)] hover:text-[color:var(--color-fg)]"
-            >
-              <X className="size-4" aria-hidden="true" />
-            </button>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <button
+                  type="button"
+                  onClick={clearAlert}
+                  aria-label="Tutup notifikasi"
+                  className="rounded-md p-1 text-[color:var(--color-fg-muted)] transition-colors hover:bg-[color:var(--color-surface-raised)] hover:text-[color:var(--color-fg)]"
+                >
+                  <X className="size-4" aria-hidden="true" />
+                </button>
+              </TooltipTrigger>
+              <TooltipContent>Tutup notifikasi</TooltipContent>
+            </Tooltip>
           </div>
         </motion.div>
       )}

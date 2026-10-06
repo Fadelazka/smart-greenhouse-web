@@ -87,7 +87,10 @@ type RawSeverity = 'none' | 'warning' | 'error';
 const DHT_TEMP_MIN = -40;
 const DHT_TEMP_MAX = 80;
 
-const ALL: HardwareComponentId[] = ['esp32', 'dht22', 'potentiometer', 'relay', 'lcd'];
+const ALL: HardwareComponentId[] = [
+  'esp32', 'dht22', 'potentiometer', 'relay', 'lcd',
+  'oled', 'ldr', 'ultrasonic', 'fan', 'pump', 'growLight'
+];
 
 export type HardwareVerdict = Record<HardwareComponentId, { status: HardwareStatus; reason: string }>;
 
@@ -104,6 +107,12 @@ function initialVerdict(): HardwareVerdict {
     potentiometer: { status: 'normal', reason: 'Belum ada data' },
     relay: { status: 'normal', reason: 'Tidak ada telemetry status relay' },
     lcd: { status: 'normal', reason: 'Tidak ada telemetry perubahan teks LCD' },
+    oled: { status: 'normal', reason: 'Belum ada data' },
+    ldr: { status: 'normal', reason: 'Belum ada data' },
+    ultrasonic: { status: 'normal', reason: 'Belum ada data' },
+    fan: { status: 'normal', reason: 'Belum ada data' },
+    pump: { status: 'normal', reason: 'Belum ada data' },
+    growLight: { status: 'normal', reason: 'Belum ada data' },
   };
 }
 
@@ -219,6 +228,12 @@ function evaluate(telemetry: Telemetry | null, online: boolean, stuck: StuckResu
     potentiometer: { severity: soilSeverity, reason: soilReason, persistent: soilPersistent },
     relay: { severity: 'none', reason: 'Tidak ada telemetry status relay', persistent: false },
     lcd: { severity: 'none', reason: 'Tidak ada telemetry perubahan teks LCD', persistent: false },
+    oled: { severity: 'none', reason: 'Belum ada data', persistent: false },
+    ldr: { severity: 'none', reason: 'Belum ada data', persistent: false },
+    ultrasonic: { severity: 'none', reason: 'Belum ada data', persistent: false },
+    fan: { severity: 'none', reason: 'Belum ada data', persistent: false },
+    pump: { severity: 'none', reason: 'Belum ada data', persistent: false },
+    growLight: { severity: 'none', reason: 'Belum ada data', persistent: false },
   };
 }
 
@@ -296,6 +311,12 @@ export function useHardwareStatus(): HardwareVerdict {
         potentiometer: { ...applied.potentiometer },
         relay: { ...applied.relay },
         lcd: { ...applied.lcd },
+        oled: { ...applied.oled },
+        ldr: { ...applied.ldr },
+        ultrasonic: { ...applied.ultrasonic },
+        fan: { ...applied.fan },
+        pump: { ...applied.pump },
+        growLight: { ...applied.growLight },
       };
 
       for (const id of ALL) {

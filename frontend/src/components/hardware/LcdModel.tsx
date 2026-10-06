@@ -1,70 +1,40 @@
-import { useEffect, useMemo } from 'react';
-import { RoundedBox } from '@react-three/drei';
+import { useEffect, useMemo, Suspense } from 'react';
+import { RoundedBox, Text } from '@react-three/drei';
 import { CanvasTexture, LinearFilter, SRGBColorSpace } from 'three';
 import { HARDWARE_PARTS } from './hardwareData';
+import { FONT_MONO_BOLD } from './fonts';
 import { useHardwareMaterials } from './materials';
 
 /**
- * LCD 1602 I2C 16x2, sesuai `sketch.ino`: alamat I2C `0x27`, 16 karakter
- * per baris, dua baris.
+ * LCD 1602 I2C 16x2 (skala 1.5x), alamat I2C 0x27, 16 karakter per baris, 2 baris.
  *
- * Teksnya bukan `<Html>`. Alasannya, teks LCD harus menempel pada bidang
- * LCD dan ikut berubah perspektif saat kamera berputar. Overlay `<Html>`
- * selalu menghadap kamera, sehingga teksnya terlihat melayang di atas modul
- * dan tidak pernah menerima perspektif. `CanvasTexture` juga tidak butuh
- * file font: teks digambar dengan font monospace bawaan browser, jadi tidak
- * ada permintaan jaringan.
- *
- * Format teks mengikuti firmware:
- *   baris 1: M:xx% T:xx.xC
- *   baris 2: PUMP: ACTIVE / PUMP: IDLE
+ * Detail tambahan (Area 4):
+ * - Backlight emissive hijau-kuning
+ * - Modul I2C di belakang dengan label "PCF8574"
+ * - Layar live text (M:xx% T:xx.xC / PUMP: ACTIVE|IDLE)
+ * - Potensiometer kontras + slot
+ * - 4 pin header emas (VCC GND SDA SCL)
  */
 
-/** Resolusi texture. 16x2 karakter dengan sel 8x16, jadi tiap karakter 128px. */
 const TEX_W = 256;
 const TEX_H = 64;
-
-/** Ukuran huruf dalam piksel. */
 const FONT_PX = 13;
 
 const SCREEN_COLOR = '#173d22';
 const PIXEL_COLOR = '#a6f0bb';
 
 const [W, H, D] = HARDWARE_PARTS.lcd.size;
-
-/** Tebal modul backpack I2C di belakang modul LCD. */
-const BACKPACK_T = 0.06;
+const BACKPACK_T = 0.09;
 
 export type LcdModelProps = {
-  /**
-   * Persentase kelembapan tanah 0-100, atau null kalau belum ada telemetry.
-   *
-   * null sengaja tidak diubah jadi 0. Menampilkan "M:0%" saat data belum
-   * datang terlihat seperti sensor membaca nol, padahal tidak ada
-   * pembacaan sama sekali.
-   */
   moisture: number | null;
-  /** Suhu udara dalam derajat Celsius, atau null kalau belum ada telemetry. */
   temperature: number | null;
-  /** Relay aktif atau tidak, menentukan baris kedua. */
   pumpActive: boolean;
 };
 
 export function LcdModel({ moisture, temperature, pumpActive }: LcdModelProps) {
   const m = useHardwareMaterials();
 
-  /*
-   * Material layar dibuat di sini, bukan dari `useHardwareMaterials()`.
-   *
-   * Layar butuh `map` dan `emissiveMap` yang terikat ke texture khusus
-   * komponen ini. Resep material bersama tidak bisa menampung hal itu,
-   * karena texture-nya berbeda per instans.
-   *
-   * Layar juga TIDAK boleh diberi penanda `statusDriven`. Denyut status
-   * menulis ulang `material.emissive`, dan kalau itu terjadi, warna layar
-   * akan ikut berubah menjadi warna status setiap denyut. Yang ikut berdenyut
-   * adalah bodi modul, bukan layarnya.
-   */
   const screenMaterial = useMemo(() => {
     const canvas = document.createElement('canvas');
     canvas.width = TEX_W;
@@ -72,17 +42,12 @@ export function LcdModel({ moisture, temperature, pumpActive }: LcdModelProps) {
 
     const tex = new CanvasTexture(canvas);
     tex.colorSpace = SRGBColorSpace;
-    // Filter linear supaya karakter tidak bergerigi saat kamera zoom, tapi
-    // tetap terbaca pada jarak jauh.
     tex.minFilter = LinearFilter;
     tex.magFilter = LinearFilter;
 
     return { tex, ctx: canvas.getContext('2d') };
   }, []);
 
-  // Teks digambar ulang setiap nilai berubah. Texture-nya sendiri dibuat
-  // sekali saja: membuat texture baru tiap nilai berubah akan memicu upload
-  // GPU berulang dan menaikkan pemakaian memori pada sesi panjang.
   useEffect(() => {
     const { ctx, tex } = screenMaterial;
     if (!ctx) return;
@@ -94,14 +59,11 @@ export function LcdModel({ moisture, temperature, pumpActive }: LcdModelProps) {
     ctx.font = `bold ${FONT_PX}px "JetBrains Mono", ui-monospace, monospace`;
     ctx.textBaseline = 'top';
 
-    // Baris 1: kelembapan dan suhu, mengikuti format firmware.
-    // Placeholder dua garis untuk nilai yang belum tersedia, bukan angka karangan.
     const line1 =
       moisture === null || temperature === null
         ? 'M:--% T:---.-C'
         : `M:${moisture.toFixed(0)}% T:${temperature.toFixed(1)}C`;
 
-    // Baris 2: status pompa.
     const line2 = `PUMP: ${pumpActive ? 'ACTIVE' : 'IDLE'}`;
 
     ctx.fillText(line1, 8, 10);
@@ -110,8 +72,6 @@ export function LcdModel({ moisture, temperature, pumpActive }: LcdModelProps) {
     tex.needsUpdate = true;
   }, [screenMaterial, moisture, temperature, pumpActive]);
 
-  // Buang texture dan material saat model dilepas, supaya GPU tidak menyimpan
-  // resource yang tidak lagi terpakai.
   useEffect(
     () => () => {
       screenMaterial.tex.dispose();
@@ -121,23 +81,32 @@ export function LcdModel({ moisture, temperature, pumpActive }: LcdModelProps) {
 
   return (
     <group>
-      {/* Modul backpack I2C di belakang, PCB hijau. */}
       <mesh position={[0, H / 2, -D / 2 - BACKPACK_T / 2]} castShadow material={m.pcbGreen}>
-        <boxGeometry args={[W - 0.14, H - 0.1, BACKPACK_T]} />
+        <boxGeometry args={[W - 0.21, H - 0.15, BACKPACK_T]} />
       </mesh>
 
-      {/* Chip driver I2C di atas modul backpack. */}
-      <mesh position={[-0.42, H / 2, -D / 2 - BACKPACK_T - 0.008]} material={m.cavity}>
-        <boxGeometry args={[0.1, 0.07, 0.016]} />
+      <Suspense fallback={null}>
+        <Text
+          font={FONT_MONO_BOLD}
+          fontSize={0.06}
+          color="#2b2f33"
+          anchorX="center"
+          anchorY="middle"
+          position={[-0.63, H / 2, -D / 2 - BACKPACK_T - 0.012]}
+          rotation={[-Math.PI / 2, 0, 0]}
+          outlineWidth={0}
+        >
+          PCF8574
+        </Text>
+      </Suspense>
+
+      <mesh position={[0, H / 2, -D / 2 - BACKPACK_T - 0.012]} material={m.cavity}>
+        <boxGeometry args={[0.15, 0.105, 0.024]} />
       </mesh>
 
-      {/*
-        Bodi modul LCD. `pcbGreen` termasuk `STATUS_DRIVEN`, jadi bodi inilah
-        yang ikut berdenyut. Layar di bawahnya tidak ikut, dijelaskan di atas.
-      */}
       <RoundedBox
         args={[W, H, D]}
-        radius={0.012}
+        radius={0.018}
         smoothness={2}
         position={[0, H / 2, 0]}
         castShadow
@@ -145,73 +114,67 @@ export function LcdModel({ moisture, temperature, pumpActive }: LcdModelProps) {
         material={m.pcbGreen}
       />
 
-      {/* Bingkai gelap di sekeliling area kaca. */}
-      <mesh position={[0, H / 2, D / 2 + 0.001]} material={m.cavity}>
-        <boxGeometry args={[W - 0.06, H - 0.05, 0.002]} />
+      <mesh position={[0, H / 2, D / 2 + 0.0015]} material={m.cavity}>
+        <boxGeometry args={[W - 0.09, H - 0.075, 0.003]} />
       </mesh>
 
-      {/*
-        Kaca LCD. `lcdGlass` punya `clearcoat` penuh supaya memantulkan
-        cahaya studio, jadi layarnya terlihat seperti permukaan kaca dan
-        bukan seperti bidang datar.
-      */}
-      <mesh position={[0, H / 2 + 0.012, D / 2 + 0.003]} material={m.lcdGlass}>
-        <boxGeometry args={[W - 0.1, H - 0.09, 0.004]} />
+      <mesh position={[0, H / 2 + 0.018, D / 2 + 0.0045]} material={m.lcdGlass}>
+        <boxGeometry args={[W - 0.15, H - 0.135, 0.006]} />
       </mesh>
 
-      {/*
-        Layar yang memuat teks. Berada 0.006 unit di depan kaca supaya tidak
-        z-fighting dengan bidang kaca di belakangnya.
-      */}
-      <mesh position={[0, H / 2 + 0.012, D / 2 + 0.006]}>
-        <planeGeometry args={[W - 0.16, H - 0.14]} />
+      <mesh position={[0, H / 2 + 0.018, D / 2 + 0.009]}>
+        <planeGeometry args={[W - 0.24, H - 0.21]} />
         <meshStandardMaterial
           map={screenMaterial.tex}
           emissiveMap={screenMaterial.tex}
           emissive="#ffffff"
-          emissiveIntensity={0.9}
+          emissiveIntensity={1.2}
           roughness={0.3}
           metalness={0}
         />
       </mesh>
 
-      {/* Potensiometer kontras di kanan bawah, ciri khas modul 1602. */}
-      <mesh position={[W / 2 - 0.09, H / 2 - 0.06, D / 2 + 0.012]} castShadow material={m.knobBlack}>
-        <cylinderGeometry args={[0.032, 0.032, 0.03, 12]} />
+      <mesh position={[W / 2 - 0.135, H / 2 - 0.09, D / 2 + 0.018]} castShadow material={m.knobBlack}>
+        <cylinderGeometry args={[0.048, 0.048, 0.045, 12]} />
       </mesh>
-      {/* Slot di potensiometer kontras, supaya terlihat bisa diputar. */}
-      <mesh position={[W / 2 - 0.09, H / 2 - 0.06, D / 2 + 0.028]} material={m.silkscreen}>
-        <boxGeometry args={[0.042, 0.006, 0.008]} />
+      <mesh position={[W / 2 - 0.135, H / 2 - 0.09, D / 2 + 0.042]} material={m.silkscreen}>
+        <boxGeometry args={[0.063, 0.009, 0.012]} />
       </mesh>
 
-      {/*
-        Empat lubang pemasangan di sudut modul. Modul 1602 asli punya dua,
-        tapi modul backpack banyak yang menambahkannya; dua lubang di pojok
-        kiri membuat tampilan lebih mirip kit jadi.
-      */}
       {[
-        [-W / 2 + 0.05, H - 0.05],
-        [-W / 2 + 0.05, 0.05],
+        [-W / 2 + 0.075, H - 0.075],
+        [-W / 2 + 0.075, 0.075],
       ].map(([x, y], i) => (
-        <mesh key={`hole${i}`} position={[x, y, D / 2 + 0.002]} material={m.cavity}>
-          <cylinderGeometry args={[0.018, 0.018, 0.006, 12]} />
+        <mesh key={`hole${i}`} position={[x, y, D / 2 + 0.003]} material={m.cavity}>
+          <cylinderGeometry args={[0.027, 0.027, 0.009, 12]} />
         </mesh>
       ))}
 
-      {/*
-        Header 4 pin di tepi bawah: VCC GND SDA SCL.
-        Ditaruh di modul backpack, bukan di modul LCD, sesuai letak sebenarnya.
-      */}
-      {[-0.12, -0.04, 0.04, 0.12].map((x, i) => (
+      {[-0.18, -0.06, 0.06, 0.18].map((x, i) => (
         <mesh
           key={`pin${i}`}
-          position={[x, 0.028, -D / 2 - BACKPACK_T / 2]}
+          position={[x, 0.042, -D / 2 - BACKPACK_T / 2]}
           castShadow
           material={m.gold}
         >
-          <boxGeometry args={[0.03, 0.056, 0.03]} />
+          <boxGeometry args={[0.045, 0.084, 0.045]} />
         </mesh>
       ))}
+
+      <Suspense fallback={null}>
+        <Text
+          font={FONT_MONO_BOLD}
+          fontSize={0.054}
+          color="#2b2f33"
+          anchorX="center"
+          anchorY="middle"
+          position={[0, H / 2, -D / 2 - BACKPACK_T - 0.012]}
+          rotation={[-Math.PI / 2, 0, 0]}
+          outlineWidth={0}
+        >
+          PCF8574
+        </Text>
+      </Suspense>
     </group>
   );
 }

@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { ArrowRight, LineChart as LineChartIcon } from 'lucide-react';
+import { ArrowRight, LineChart as LineChartIcon, WifiOff } from 'lucide-react';
 import { useSensorStore } from '@/store/sensorStore';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
+import { EmptyState } from '@/components/ui/EmptyState';
 import { SensorCard } from '@/components/sensor/SensorCard';
 import { ConnectionCard } from '@/components/sensor/ConnectionCard';
 import { ActuatorControl } from '@/components/control/ActuatorControl';
@@ -12,6 +13,7 @@ import { LiveTrendChart } from '@/components/history/LiveTrendChart';
 import { api } from '@/lib/api';
 import { cn, formatTime } from '@/lib/utils';
 import type { ActuatorName, Telemetry, Thresholds } from '@/types';
+import { PageBackground } from '@/components/layout/PageBackground';
 
 const DEFAULT_THRESHOLDS: Thresholds = {
   suhu: { min: 18, max: 30 },
@@ -57,7 +59,10 @@ export function Dashboard() {
   }, [thresholds, fallbackThresholds]);
 
   return (
-    <div className="mx-auto max-w-7xl">
+    <>
+      <PageBackground variant="dashboard" />
+      <div className="relative min-h-dvh">
+        <div className="relative z-10 mx-auto max-w-7xl pt-4 pb-8">
       <header className="mb-5">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
@@ -66,7 +71,7 @@ export function Dashboard() {
             </h1>
             <p className="mt-1 text-[14px] text-[color:var(--color-fg-muted)]">
               {telemetry
-                ? `Data terakhir ${formatTime(telemetry.ts)} · RSSI ${telemetry.rssi} dBm`
+                ? `Data terakhir ${formatTime(telemetry.ts)} · Kekuatan sinyal ${telemetry.rssi} dBm`
                 : 'Menunggu data pertama dari ESP32...'}
             </p>
           </div>
@@ -84,9 +89,26 @@ export function Dashboard() {
         </div>
       </header>
 
+      {/*
+        Empty state hanya untuk kondisi yang benar-benar belum ada apa-apa:
+        perangkat offline DAN belum pernah mengirim pembacaan pun. Kalau
+        socket nyambung tapi belum ada telemetry, itu kondisi "menunggu" dan
+        kartu sensor lebih informatif daripada pesan "belum ada data".
+      */}
+      {!telemetry && !online && (
+        <EmptyState
+          Icon={WifiOff}
+          title="Belum ada data"
+          description="Pastikan ESP32 terhubung ke WiFi. Setelah perangkat online, angka sensor akan muncul di sini otomatis."
+          action={{ label: 'Coba Lagi', onClick: () => window.location.reload() }}
+          className="mb-4"
+        />
+      )}
+
       {/* Empat kartu: tiga sensor lingkungan + satu koneksi. xl dipakai karena
           di layar sempit kartu keempat turun ke baris sendiri, bukan squeeze. */}
       <section
+        data-tour="dashboard-sensors"
         aria-label="Pembacaan sensor dan koneksi"
         className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4"
       >
@@ -157,9 +179,15 @@ export function Dashboard() {
 
       {/* Mode menentukan siapa yang memutuskan aktuator di bawah, jadi
           diletakkan tepat di atasnya, bukan di header yang jauh dari konteks. */}
-      <ModeToggle />
+      <div data-tour="dashboard-mode">
+        <ModeToggle />
+      </div>
 
-      <section aria-label="Kontrol aktuator" className="mt-4 grid gap-4 lg:grid-cols-3">
+      <section
+        data-tour="dashboard-actuators"
+        aria-label="Kontrol aktuator"
+        className="mt-4 grid gap-4 lg:grid-cols-3"
+      >
         {ACTUATORS.map((actuator) => (
           <ActuatorControl
             key={actuator}
@@ -170,7 +198,9 @@ export function Dashboard() {
           />
         ))}
       </section>
-    </div>
+        </div>
+      </div>
+    </>
   );
 }
 

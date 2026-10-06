@@ -6,6 +6,7 @@ import { useSensorStore } from '@/store/sensorStore';
 import { useCountUp } from '@/hooks/useCountUp';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { cn, formatUptime } from '@/lib/utils';
+import { Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip';
 
 /**
  * Kartu ke-4 di Dashboard: status koneksi perangkat (PLANNING.md 1.1 "4 kartu").
@@ -94,11 +95,18 @@ export function ConnectionCard() {
             backgroundColor: 'color-mix(in oklab, currentColor 12%, transparent)',
           }}
         >
-          {online ? (
-            <Wifi className="size-7" aria-hidden="true" />
-          ) : (
-            <WifiOff className="size-7" aria-hidden="true" />
-          )}
+          <Tooltip>
+            <TooltipTrigger asChild>
+              {online ? (
+                <Wifi className="size-7" aria-hidden="true" />
+              ) : (
+                <WifiOff className="size-7" aria-hidden="true" />
+              )}
+            </TooltipTrigger>
+            <TooltipContent>
+              {online ? 'Perangkat online' : 'Perangkat offline'}
+            </TooltipContent>
+          </Tooltip>
         </div>
       </div>
 
@@ -131,16 +139,22 @@ export function ConnectionCard() {
       {/* Lima bar sinyal, menyala dari bawah sesuai kekuatan */}
       <div className="mt-3 flex h-3 items-end gap-1.5" aria-hidden="true">
         {[0, 1, 2, 3, 4].map((bar) => (
-          <span
-            key={bar}
-            className="flex-1 rounded-t-[2px]"
-            style={{
-              height: `${34 + bar * 16}%`,
-              backgroundColor: bar < lit ? level.accent : 'var(--color-surface-raised)',
-              opacity: bar < lit ? 0.9 : 0.45,
-              transition: 'background-color 300ms var(--ease-out), opacity 300ms var(--ease-out)',
-            }}
-          />
+          <Tooltip key={bar}>
+            <TooltipTrigger asChild>
+              <span
+                className="flex-1 rounded-t-[2px]"
+                style={{
+                  height: `${34 + bar * 16}%`,
+                  backgroundColor: bar < lit ? level.accent : 'var(--color-surface-raised)',
+                  opacity: bar < lit ? 0.9 : 0.45,
+                  transition: 'background-color 300ms var(--ease-out), opacity 300ms var(--ease-out)',
+                }}
+              />
+            </TooltipTrigger>
+            <TooltipContent>
+              {bar < lit ? `Level ${bar + 1} dari 5` : `Level ${bar + 1} (tidak aktif)`}
+            </TooltipContent>
+          </Tooltip>
         ))}
       </div>
 

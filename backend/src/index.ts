@@ -12,6 +12,8 @@ import { logsRouter } from './routes/logs.routes.js';
 import { sensorRouter } from './routes/sensor.routes.js';
 import { settingsRouter } from './routes/settings.routes.js';
 import { weatherRouter } from './routes/weather.routes.js';
+import { bpsRouter } from './routes/bps.routes.js';
+import { bpsStatus } from './services/bps.service.js';
 import { notificationRouter } from './routes/notification.routes.js';
 import { getThresholds } from './services/alert.service.js';
 import { weatherStatus } from './services/weather.service.js';
@@ -27,8 +29,16 @@ app.use(
     origin(origin, callback) {
       // Permitir request tanpa Origin (curl, Postman, health check).
       if (!origin) return callback(null, true);
-      if (env.corsOrigins.includes(origin)) return callback(null, true);
-      log.warn(`CORS ditolak untuk origin: ${origin}`);
+
+      const allowed = [
+        ...env.corsOrigins,
+        'http://localhost:5173',
+        'http://127.0.0.1:5173',
+      ];
+
+      if (allowed.includes(origin)) return callback(null, true);
+
+      log.warn(`CORS ditolak untuk origin: ${origin} | allowed: ${allowed.join(', ')}`);
       return callback(new Error('Origin tidak diizinkan oleh CORS'));
     },
     credentials: true,
@@ -53,7 +63,7 @@ app.get('/api/health', async (_req, res) => {
     thresholds: await getThresholds().catch(() => null),
     // Status fitur opsional ikut dilaporkan agar dashboard bisa menunjukkan apa
     // yang aktif tanpa perlu menebak dari UI yang tidak muncul.
-    features: { weather: weatherStatus(), telegram: telegramStatus() },
+    features: { weather: weatherStatus(), telegram: telegramStatus(), bps: bpsStatus() },
     env: env.NODE_ENV,
   });
 });
@@ -65,6 +75,8 @@ app.use('/api/logs', logsRouter);
 app.use('/api/settings', settingsRouter);
 app.use('/api/weather', weatherRouter);
 app.use('/api/notifications', notificationRouter);
+// Beranda bersifat publik, jadi router BPS tidak memakai requireAuth.
+app.use('/api/bps', bpsRouter);
 
 app.use((req: Request, res: Response) => {
   res.status(404).json({ error: `Endpoint ${req.method} ${req.path} tidak ditemukan.` });

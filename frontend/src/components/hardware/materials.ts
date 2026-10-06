@@ -188,6 +188,16 @@ export const RECIPES = {
     metalness: 0,
     envMapIntensity: 0.5,
   },
+
+  /** Lampu LED Grow Light - emissive kuning/ungu. */
+  growLight: {
+    color: '#2a0a0a',
+    emissive: new Color('#ffeb3b'),
+    emissiveIntensity: 3.2,
+    roughness: 0.15,
+    metalness: 0,
+    envMapIntensity: 0.8,
+  },
 } satisfies Record<string, MaterialRecipe>;
 
 /**

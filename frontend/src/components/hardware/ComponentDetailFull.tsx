@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Cpu, Droplet, Gauge, History, Monitor, Pin, RotateCcw, Thermometer, Zap } from 'lucide-react';
 import { HARDWARE_PARTS, HARDWARE_WIRES, STATUS_LABEL } from './hardwareData';
 import { ComponentMiniPreview } from './ComponentMiniPreview';
+import type { QualityTier } from '../three/sceneQuality';
 import { useHardwareLogStore } from '@/store/hardwareLogStore';
 import { selectReading, useSensorStore } from '@/store/sensorStore';
 import { Badge } from '@/components/ui/badge';
@@ -34,6 +35,12 @@ const ICONS: Record<HardwareComponentId, IconComponent> = {
   potentiometer: Droplet,
   relay: Zap,
   lcd: Monitor,
+  oled: Monitor,
+  ldr: Droplet,
+  ultrasonic: Zap,
+  fan: Zap,
+  pump: Droplet,
+  growLight: Monitor,
 };
 
 /** Pin daya dan ground, tidak dianggap pin sinyal. */
@@ -96,11 +103,14 @@ export function ComponentDetailFull({
   verdict,
   still,
   onClear,
+  quality = 'tinggi',
 }: {
   component: HardwareComponentId;
   verdict: HardwareVerdict;
   still: boolean;
   onClear: () => void;
+  /** Tingkat kualitas scene, diteruskan ke pratinjau mini. */
+  quality?: QualityTier;
 }) {
   const forced = useHardwareLogStore((s) => s.forced);
   const part = HARDWARE_PARTS[component];
@@ -120,6 +130,7 @@ export function ComponentDetailFull({
           <ComponentMiniPreview
             component={component}
             still={still}
+            quality={quality}
             size={160}
             className="max-sm:aspect-square max-sm:h-auto max-sm:w-full"
           />

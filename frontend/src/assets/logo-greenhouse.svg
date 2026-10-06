@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none" role="img" aria-label="Smart Greenhouse">
+  <title>Smart Greenhouse</title>
+  <desc>Mark daun: satu daun teardrop miring 45 derajat dengan tulang daun dan tulang cabang</desc>
+  <!--
+    Warna #4ADE80 ditulis langsung, bukan `currentColor`: file ini dimuat lewat
+    `<img>` sebagai data URI, dan `currentColor` di dalam SVG yang dimuat
+    sebagai gambar tidak mewarisi `color` dari dokumen, jadi selalu jatuh ke
+    hitam.
+
+    Komentar ini ikut ter-inline ke bundle lewat data URI. Catatan lengkap
+    soal geometri daun ada di `SidebarLogo.tsx`, bukan di sini.
+  -->
+  <g stroke="#4ADE80" stroke-linecap="round" stroke-linejoin="round">
+    <!-- Keliling daun: pangkal (6.5,25.5) ke ujung (27.5,4.5), miring 45 derajat ke kanan atas. -->
+    <path d="M6.5 25.5C2.3 13.7 9 7 27.5 4.5C25 23 18.3 29.7 6.5 25.5Z" stroke-width="2" />
+    <!-- Batang pendek di pangkal. -->
+    <path d="M4.5 27.5 6.7 25.3" stroke-width="2" />
+    <!-- Tulang daun tengah. -->
+    <path d="M7.4 24.6 26.5 5.5" stroke-width="1.5" />
+    <!-- Tulang cabang sisi kiri-atas. -->
+    <path d="M11.7 20.3 11.2 12.4" stroke-width="1.1" />
+    <path d="M15.5 16.5 15.4 9.8" stroke-width="1.1" />
+    <path d="M19.3 12.7 19.2 8.2" stroke-width="1.1" />
+    <!-- Tulang cabang sisi kanan-bawah. -->
+    <path d="M11.7 20.3 19.5 20.8" stroke-width="1.1" />
+    <path d="M15.5 16.5 22.4 16.6" stroke-width="1.1" />
+    <path d="M19.3 12.7 23.6 12.7" stroke-width="1.1" />
+  </g>
+</svg>

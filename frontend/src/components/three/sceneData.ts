@@ -60,8 +60,8 @@ export const CONDITION_LABEL: Record<BedCondition, string> = {
  * Skala ukuran tanaman mengikuti kelembapan tanah.
  *
  * Tanaman yang lebih hijau dan lebih tinggi saat tanah cukup lembap; saat
- * mengering, daun mengecil dan warnaonte switching ke kuning. Ini bukan
- * mengering, daun mengecil dan warnanya beralih ke kuning. Ini bukan
+ * mengering, daun mengecil dan warnanya beralih ke kuning lewat `LEAF_COLOR`
+ * di `PlantBed`.
  */
 export function plantVigor(reading: BedReading): number {
   if (reading.humTanah === null) return 0.35;

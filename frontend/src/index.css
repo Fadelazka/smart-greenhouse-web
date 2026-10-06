@@ -3,40 +3,44 @@
    Wajib diimpor sebelum token supaya utility-nya tersedia untuk komponen
    Dialog. */
 @import 'tw-animate-css';
+/* Animasi background dekoratif per halaman (daun melayang, sunbeam,
+   gelombang, pulse dot, tanaman tumbuh, pollen). */
+@import './components/layout/PageBackground.css';
 
 /* ==========================================================================
-   Design tokens - "Greenhouse Malam"
-   Darker green-leaning background, leaf green accent, soil/water/sun details.
-   Source: PLANNING.md section 6
+   Design tokens - "Greenhouse Cerah"
+   Bright gradient background, leaf green accent, warm sun/water/soil details.
+   Source: PLANNING.md section 6, updated for Area 2 revamp
    ========================================================================== */
 
 @theme {
-  /* ---- Warna dasar ---- */
-  --color-bg: #0f1f1a; /* Deep Forest - background global */
-  --color-bg-deep: #0b1512; /* Night Canopy - latar terdalam */
-  --color-surface: #1b2a22; /* Leaf Slate - glass card */
-  --color-surface-raised: #23342a; /* Moss Surface - card hover, input */
-  --color-surface-soft: rgba(27, 42, 34, 0.6); /* glass fill */
+  /* ---- Warna dasar (cerah) ---- */
+  --color-bg: #f0fdf4; /* Cream Green - background global cerah */
+  --color-bg-deep: #dcfce7; /* Light Mint - latar section */
+  --color-surface: #ffffff; /* Pure White - glass card */
+  --color-surface-raised: #f7fef8; /* Soft Mint - card hover, input */
+  --color-surface-soft: rgba(255, 255, 255, 0.7); /* glass fill */
 
-  /* ---- Aksen ---- */
-  --color-canopy: #22c55e; /* Canopy Green - CTA, healthy */
+  /* ---- Aksen cerah (Area 2 palette) ---- */
+  --color-canopy: #22c55e; /* Hijau daun - CTA, healthy */
   --color-canopy-deep: #16a34a; /* Deep Fern - hover */
-  --color-soil: #92400e; /* Soil Brown - baseline, card tanah */
-  --color-loam: #b45309; /* Loam Light - coklat gradient */
-  --color-water: #0ea5e9; /* Water Blue - humiditas, link */
-  --color-sun: #facc15; /* Sunlight Yellow - suhu, cahaya */
-  --color-bloom: #8b5cf6; /* Bloom Violet - indeks grafik keempat */
+  --color-sun: #facc15; /* Kuning matahari - accent */
+  --color-water: #0ea5e9; /* Biru air - info */
+  --color-warmth: #fb923c; /* Oranye hangat - warning */
+  --color-soil: #84cc16; /* Lime - baseline cerah */
+  --color-loam: #a3e635; /* Light Lime - gradient */
+  --color-bloom: #8b5cf6; /* Violet - indeks grafik keempat */
 
-  /* ---- Teks ---- */
-  --color-fg: #f0fdf4; /* Leaf White - teks utama, kontras ~16:1 */
-  --color-fg-muted: #94a3b8; /* Sage Grey - teks sekunder, kontras ~6.5:1 */
-  --color-fg-subtle: #64748b; /* teks tersier, hanya dekoratif */
+  /* ---- Teks (gelap untuk background cerah) ---- */
+  --color-fg: #14342a; /* Forest Dark - teks utama, kontras tinggi */
+  --color-fg-muted: #4b7c5c; /* Sage Green - teks sekunder */
+  --color-fg-subtle: #6b907a; /* teks tersier */
 
   /* ---- Border & state ---- */
-  --color-border: rgba(240, 253, 244, 0.12);
-  --color-border-strong: rgba(240, 253, 244, 0.22);
+  --color-border: rgba(20, 52, 42, 0.12);
+  --color-border-strong: rgba(20, 52, 42, 0.2);
   --color-destructive: #ef4444; /* Alert Red */
-  --color-warning: #f59e0b; /* Caution Amber */
+  --color-warning: #fb923c; /* Warm Orange */
   --color-success: #22c55e; /* Fresh Green */
 
   /* ---- Tipografi ---- */
@@ -98,14 +102,14 @@
   }
 
   html {
-    color-scheme: dark;
+    color-scheme: light;
     -webkit-text-size-adjust: 100%;
   }
 
   body {
     margin: 0;
     min-height: 100dvh;
-    background-color: var(--color-bg);
+    background: linear-gradient(135deg, #f0fdf4 0%, #dcfce7 30%, #ffffff 100%);
     color: var(--color-fg);
     font-family: var(--font-sans);
     font-size: 15px;
@@ -143,7 +147,7 @@
     color: var(--color-fg);
   }
 
-  /* Scrollbar bergaya greenhouse */
+  /* Scrollbar bergaya greenhouse cerah */
   ::-webkit-scrollbar {
     width: 10px;
     height: 10px;
@@ -152,12 +156,12 @@
     background: var(--color-bg-deep);
   }
   ::-webkit-scrollbar-thumb {
-    background: var(--color-surface-raised);
+    background: var(--color-canopy);
     border-radius: 99px;
     border: 2px solid var(--color-bg-deep);
   }
   ::-webkit-scrollbar-thumb:hover {
-    background: color-mix(in oklab, var(--color-canopy) 45%, var(--color-surface-raised));
+    background: var(--color-canopy-deep);
   }
 }
 
@@ -166,9 +170,68 @@
    ========================================================================== */
 
 @layer components {
-  /* Glass card - bahan utama seluruh dashboard */
+  /*
+    Area daftar yang bisa digulir dengan scrollbar tipis.
+
+    Scrollbar global 10px terlalu tebal untuk daftar padat seperti log
+    hardware, jadi kelas ini menimpanya. Track dibiarkan transparan supaya
+    hanya thumb yang terlihat.
+
+    Dua blok penentu ada karena dua mesin render berbeda: `scrollbar-width` /
+    `scrollbar-color` untuk Firefox, `::-webkit-scrollbar-*` untuk Chromium dan
+    WebKit. Kalau salah satu dilewati, Firefox tetap memakai scrollbar default.
+  */
+  .scroll-thin {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(34, 197, 94, 0.3) transparent;
+  }
+  .scroll-thin::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  .scroll-thin::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  .scroll-thin::-webkit-scrollbar-thumb {
+    width: 6px;
+    background: rgba(34, 197, 94, 0.3);
+    border-radius: 99px;
+  }
+  .scroll-thin::-webkit-scrollbar-thumb:hover {
+    background: rgba(34, 197, 94, 0.6);
+  }
+
+  /*
+    Varian untuk permukaan gelap, dipakai sidebar hijau pekat.
+
+    Thumb hijau dari `.scroll-thin` hampir tidak kelihatan di atas `#166534`:
+    warna thumb dan warna latar cukup dekat sehingga scrollbar ikut hilang.
+    Di sini thumb putih transparan, konsisten dengan elemen sidebar lainnya
+    yang semuanya putih di atas hijau pekat.
+  */
+  .scroll-thin-dark {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(255, 255, 255, 0.2) transparent;
+  }
+  .scroll-thin-dark::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  .scroll-thin-dark::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  .scroll-thin-dark::-webkit-scrollbar-thumb {
+    width: 6px;
+    background: rgba(255, 255, 255, 0.2);
+    border-radius: 99px;
+  }
+  .scroll-thin-dark::-webkit-scrollbar-thumb:hover {
+    background: rgba(255, 255, 255, 0.35);
+  }
+
+  /* Glass card - bahan utama seluruh dashboard (light glassmorphism) */
   .glass {
-    background-color: var(--color-surface-soft);
+    background-color: rgba(255, 255, 255, 0.7);
     backdrop-filter: blur(16px) saturate(140%);
     -webkit-backdrop-filter: blur(16px) saturate(140%);
     border: 1px solid var(--color-border);
@@ -176,21 +239,21 @@
   }
 
   .glass-strong {
-    background-color: color-mix(in oklab, var(--color-surface) 88%, transparent);
+    background-color: rgba(255, 255, 255, 0.85);
     backdrop-filter: blur(24px) saturate(160%);
     -webkit-backdrop-filter: blur(24px) saturate(160%);
     border: 1px solid var(--color-border-strong);
     border-radius: var(--radius-card);
   }
 
-  /* Grain halus supaya background tidak terasa flat */
+/* Grain sangat halus supaya background tidak terasa flat - opacity dikurangi drastis */
   .grain::after {
     content: '';
     position: fixed;
     inset: 0;
     z-index: 1;
     pointer-events: none;
-    opacity: 0.03;
+    opacity: 0.015;
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)'/%3E%3C/svg%3E");
   }
 
@@ -341,6 +404,23 @@
   }
   50% {
     opacity: 0.55;
+  }
+}
+
+/* ---- Pita berjalan (WelcomeMarquee) ----
+ * Wrapper track berisi dua salinan teks yang lebarnya identik, jadi menggeser
+ * tepat -50% memindahkan satu lebar salinan penuh. Di titik itu salinan kedua
+ * sudah berada di posisi yang sama dengan salinan pertama, dan loop tidak terlihat.
+ *
+ * Hanya `transform` yang berubah. Kalau yang dianimasikan `left` atau `margin`,
+ * browser akan menghitung layout ulang tiap frame dan itu penyebab paling umum
+ * FPS turun pada marquee. */
+@keyframes marquee-scroll {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
   }
 }
 

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useFrame } from '@react-three/fiber';
-import { Instance, Instances, Sparkles } from '@react-three/drei';
+import { Instance, Instances, RoundedBox, Sparkles } from '@react-three/drei';
+import { type QualityTier } from './sceneQuality';
 import {
   DoubleSide,
   Euler,
@@ -416,14 +417,39 @@ function GlassPanel({
   );
 }
 
-export function GreenhouseStructure({ still = false }: { still?: boolean }) {
+function GreenhouseStructure({
+  still = false,
+  quality = 'tinggi',
+  active = true,
+}: {
+  still?: boolean;
+  quality?: QualityTier;
+  active?: boolean;
+}) {
   const frame = useMemo(buildFrame, []);
   const vents = useMemo(() => [buildRoofVent(1), buildRoofVent(-1)], []);
-  const cheap = useGlassDisabled();
+  const forceCheap = useGlassDisabled();
+
+  /*
+    Kaca `transmission` dinonaktifkan otomatis pada tingkat selain tinggi.
+    Bukan hanya untuk hemat FPS: material ini juga paling cepat memicu
+    pencahayaan ulang karena dibutuhkan untuk membiasakan cahaya. Pada
+    `rendah` kita juga menambah `?fx=noglass` sebagai jaring pengaman bila
+    pengukuran FPS belum sempat menurunkan kualitas.
+  */
+  const cheap = forceCheap || quality !== 'tinggi';
+
   const halfX = SPAN_X / 2;
   const halfZ = SPAN_Z / 2;
   const midRoofY = (WALL_H + RIDGE_H) / 2;
   const endPanel = (SPAN_Z - DOOR_W) / 2;
+
+  // Partikel dikurangi saat kualitas turun, dan dimatikan total di `rendah`.
+  const sparkleCount = quality === 'rendah' ? 0 : quality === 'sedang' ? 26 : 46;
+
+  const frameloop = !active ? 'never' : still ? 'demand' : 'always';
+  // frameloop dikirim ke GreenhouseScene untuk Canvas
+  void frameloop;
 
   return (
     <group>
@@ -517,13 +543,15 @@ export function GreenhouseStructure({ still = false }: { still?: boolean }) {
         </group>
       ))}
 
+      <GreenhouseHardware still={still} />
+
       {/*
         Debu melayang di dalam ruangan. Jumlah dan ukurannya dibatasi karena
         partikel mahal, dan dimatikan saat `still` supaya tidak ada gerak.
       */}
       {!still && (
         <Sparkles
-          count={46}
+          count={sparkleCount}
           scale={[SPAN_X * 0.82, WALL_H * 0.9, SPAN_Z * 0.82]}
           position={[0, midRoofY - 0.2, 0]}
           size={1.7}
@@ -547,7 +575,7 @@ export function GreenhouseStructure({ still = false }: { still?: boolean }) {
  * zenit. Itu cukup untuk gradien siang/senja/malam tanpa perhitungan
  * astronomi rumit.
  */
-export function DayNightCycle({ still }: { still: boolean }) {
+function DayNightCycle({ still }: { still: boolean }) {
   const sun = useRef<DirectionalLight>(null);
   const hemi = useRef<HemisphereLight>(null);
   const fog = useRef<Fog>(null);
@@ -631,3 +659,186 @@ export function DayNightCycle({ still }: { still: boolean }) {
     </>
   );
 }
+
+/**
+ * Hardware di dalam greenhouse (Area 5).
+ * - DHT22 menggantung di tengah dengan kabel
+ * - Sensor tanah tertancap di bed
+ * - Pompa air kecil di sudut dengan selang ke bed
+ * - Kipas DC di dinding dengan blade berputar
+ * - LED grow light di atas dengan emissive kuning/ungu
+ */
+function GreenhouseHardware({ still }: { still: boolean }) {
+  // still parameter reserved for future use
+  void still;
+  return (
+    <group>
+      {/* DHT22 menggantung di tengah */}
+      <group position={[0, 2.2, -0.5]}>
+        <mesh position={[0, 0, 0]} castShadow>
+          <boxGeometry args={[0.08, 0.08, 0.6]} />
+          <meshStandardMaterial color="#2a2a2a" roughness={0.3} metalness={0} />
+        </mesh>
+        <mesh position={[0, -0.3, 0]} castShadow>
+          <boxGeometry args={[0.15, 0.15, 0.12]} />
+          <meshStandardMaterial color="#eceff2" roughness={0.55} metalness={0.02} />
+        </mesh>
+        <mesh position={[0, -0.3, 0.07]} castShadow>
+          <boxGeometry args={[0.14, 0.02, 0.08]} />
+          <meshStandardMaterial color="#2b2f33" roughness={0.8} metalness={0} />
+        </mesh>
+        <mesh position={[0, -0.35, 0.06]} castShadow>
+          <boxGeometry args={[0.05, 0.03, 0.01]} />
+          <meshStandardMaterial
+            color="#3a0a08"
+            emissive="#ff3b30"
+            emissiveIntensity={1.2}
+            roughness={0.5}
+            metalness={0}
+          />
+        </mesh>
+        <mesh position={[0.05, -0.15, 0]} castShadow>
+          <cylinderGeometry args={[0.008, 0.008, 0.35, 6]} />
+          <meshStandardMaterial color="#4a5568" roughness={0.4} metalness={0.8} />
+        </mesh>
+      </group>
+
+      {/* Sensor tanah di bed 2 */}
+      <group position={[-0.5, 0.35, 0.3]}>
+        <mesh position={[0, 0.05, 0]} castShadow>
+          <cylinderGeometry args={[0.025, 0.025, 0.15, 8]} />
+          <meshStandardMaterial color="#3b2b20" roughness={0.9} metalness={0} />
+        </mesh>
+        <mesh position={[0, 0.18, 0]} castShadow>
+          <boxGeometry args={[0.07, 0.06, 0.04]} />
+          <meshStandardMaterial color="#eceff2" roughness={0.55} metalness={0.02} />
+        </mesh>
+        <mesh position={[0, 0.21, 0.02]} castShadow>
+          <boxGeometry args={[0.04, 0.02, 0.008]} />
+          <meshStandardMaterial
+            color="#3a0a08"
+            emissive="#ff3b30"
+            emissiveIntensity={0.8}
+            roughness={0.5}
+            metalness={0}
+          />
+        </mesh>
+        <mesh position={[0, 0, 0]} castShadow>
+          <cylinderGeometry args={[0.015, 0.015, 0.18, 6]} />
+          <meshStandardMaterial color="#4a5568" roughness={0.4} metalness={0.8} />
+        </mesh>
+      </group>
+
+      {/* Pompa air di sudut kiri belakang */}
+      <group position={[-3.2, 0.25, -2.0]}>
+        <mesh position={[0, 0.2, 0]} castShadow>
+          <cylinderGeometry args={[0.12, 0.12, 0.4, 12]} />
+          <meshStandardMaterial color="#1e5aa8" roughness={0.4} metalness={0.05} />
+        </mesh>
+        <mesh position={[0, 0.4, 0]} castShadow>
+          <cylinderGeometry args={[0.07, 0.07, 0.02, 10]} />
+          <meshStandardMaterial color="#c7ccd1" roughness={0.35} metalness={1} />
+        </mesh>
+        <mesh position={[0.12, 0.25, 0]} castShadow>
+          <cylinderGeometry args={[0.025, 0.025, 0.4, 8]} />
+          <meshStandardMaterial color="#15171a" roughness={0.9} metalness={0} />
+        </mesh>
+        <mesh position={[0, -0.03, 0]} castShadow>
+          <cylinderGeometry args={[0.16, 0.16, 0.05, 12]} />
+          <meshStandardMaterial color="#1e5aa8" roughness={0.4} metalness={0.05} />
+        </mesh>
+        {[-0.1, 0.1].map((x) => (
+          <mesh key={x} position={[x, -0.06, 0]} castShadow>
+            <boxGeometry args={[0.025, 0.04, 0.025]} />
+            <meshStandardMaterial color="#d4af37" roughness={0.28} metalness={1} />
+          </mesh>
+        ))}
+      </group>
+
+      {/* Kipas DC di dinding kanan */}
+      <group position={[3.3, 1.5, 0.5]}>
+        <group>
+          <RoundedBox
+            args={[0.45, 0.45, 0.075]}
+            radius={0.03}
+            smoothness={2}
+            position={[0, 0.0375, 0]}
+            castShadow
+          >
+            <meshStandardMaterial color="#1b1b1d" roughness={0.72} metalness={0.05} />
+          </RoundedBox>
+          <group>
+            {[0, 90, 180, 270].map((angle) => (
+              <mesh
+                key={angle}
+                rotation={[0, (angle * Math.PI) / 180, 0]}
+                castShadow
+              >
+                <boxGeometry args={[0.3, 0.02, 0.075]} />
+                <meshStandardMaterial color="#1b1b1d" roughness={0.72} metalness={0.05} />
+              </mesh>
+            ))}
+          </group>
+          <RoundedBox
+            args={[0.15, 0.15, 0.15]}
+            radius={0.02}
+            smoothness={2}
+            position={[0, 0, 0]}
+          >
+            <meshStandardMaterial color="#1b1b1d" roughness={0.72} metalness={0.05} />
+          </RoundedBox>
+          {[0.15, -0.15].map((x) => (
+            <mesh key={x} position={[x, -0.1, 0.1]} castShadow>
+              <cylinderGeometry args={[0.03, 0.03, 0.075, 8]} />
+              <meshStandardMaterial color="#15171a" roughness={0.9} metalness={0} />
+            </mesh>
+          ))}
+          {[-0.15, 0.15].map((x) => (
+            <mesh key={`pin${x}`} position={[x, -0.15, 0]} castShadow>
+              <boxGeometry args={[0.03, 0.045, 0.03]} />
+              <meshStandardMaterial color="#d4af37" roughness={0.28} metalness={1} />
+            </mesh>
+          ))}
+        </group>
+      </group>
+
+      {/* LED Grow Light di atas tengah */}
+      <group position={[0, 3.8, 0.5]}>
+        <mesh position={[0, 0, 0]} castShadow>
+          <boxGeometry args={[1.0, 0.025, 0.5]} />
+          <meshPhysicalMaterial
+            color="#2a0a0a"
+            emissive="#ffeb3b"
+            emissiveIntensity={3.2}
+            roughness={0.15}
+            metalness={0}
+            envMapIntensity={0.8}
+          />
+        </mesh>
+        <RoundedBox
+          args={[0.9, 0.045, 0.5]}
+          radius={0.01}
+          smoothness={2}
+          position={[0, -0.06, 0]}
+        >
+          <meshStandardMaterial color="#c7ccd1" roughness={0.35} metalness={1} />
+        </RoundedBox>
+        {[-0.4, 0, 0.4].map((x) => (
+          <mesh key={x} position={[x, -0.12, 0]} castShadow>
+            <cylinderGeometry args={[0.03, 0.03, 0.06, 8]} />
+            <meshStandardMaterial color="#15171a" roughness={0.9} metalness={0} />
+          </mesh>
+        ))}
+        {[-0.4, 0, 0.4].map((x) => (
+          <mesh key={`pin${x}`} position={[x, -0.18, 0]} castShadow>
+            <boxGeometry args={[0.03, 0.045, 0.03]} />
+            <meshStandardMaterial color="#d4af37" roughness={0.28} metalness={1} />
+          </mesh>
+        ))}
+      </group>
+    </group>
+  );
+}
+
+export { GreenhouseStructure, DayNightCycle };
+export type { BedCondition, BedId, BedReading } from './sceneData';

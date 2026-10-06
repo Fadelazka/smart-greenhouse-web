@@ -46,6 +46,18 @@ const envSchema = z.object({
   GREENHOUSE_LON: z.string().default(''),
   GREENHOUSE_PLACE: z.string().default(''),
 
+  /**
+   * Kunci BPS WebAPI untuk data pertanian di beranda (Area 6).
+   *
+   * Sama seperti kunci cuaca: TIDAK memakai prefix `VITE_`, dan request-nya
+   * diproxy backend. Kalau kuncinya masuk bundle frontend, siapa pun yang
+   * membuka DevTools bisa mengambil dan menghabiskan kuota BPS.
+   *
+   * Kosongkan kalau tidak punya akun. Backend tetap jalan dan beranda memakai
+   * angka acuan lokal yang ditandai jelas sebagai data cadangan.
+   */
+  BPS_API_KEY: z.string().default(''),
+
   TELEGRAM_BOT_TOKEN: z.string().default(''),
   TELEGRAM_CHAT_ID: z.string().default(''),
   TELEGRAM_ENABLED: z
@@ -97,6 +109,7 @@ export const env = {
   isProduction,
   hasDatabase,
   hasWeatherKey: raw.OPENWEATHER_API_KEY.trim().length > 0,
+  hasBpsKey: raw.BPS_API_KEY.trim().length > 0,
   hasTelegram: raw.TELEGRAM_BOT_TOKEN.trim().length > 0 && raw.TELEGRAM_CHAT_ID.trim().length > 0,
   configuredCoords,
   corsOrigins: raw.CORS_ORIGIN.split(',')

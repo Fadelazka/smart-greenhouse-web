@@ -13,6 +13,7 @@ import {
 import { useWeather } from '@/hooks/useWeather';
 import type { WeatherSnapshot } from '@/types';
 import { formatTime } from '@/lib/utils';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 
 /**
  * Overlay cuaca untuk header aplikasi (F3.2).
@@ -174,10 +175,18 @@ export function WeatherOverlay({ variant = 'header' }: Props) {
         {data.description}
       </span>
       {stale && (
-        <span
-          className="size-1.5 rounded-full bg-[color:var(--color-warning)]"
-          aria-label="Data cuaca terakhir yang tersimpan"
-        />
+        // Titik kuning tanpa teks: bentuk dan warna saja tidak cukup untuk
+        // pengguna screen reader, jadi tooltip memberi penjelasan yang sama
+        // dengan yang dilihat mata.
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <span
+              className="size-1.5 rounded-full bg-[color:var(--color-warning)]"
+              aria-label="Data cuaca terakhir yang tersimpan"
+            />
+          </TooltipTrigger>
+          <TooltipContent>Data cuaca terakhir yang tersimpan</TooltipContent>
+        </Tooltip>
       )}
     </div>
   );

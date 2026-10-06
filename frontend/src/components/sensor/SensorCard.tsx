@@ -5,6 +5,7 @@ import { SENSOR_STATE_LABEL, cn, sensorState } from '@/lib/utils';
 import { useCountUp } from '@/hooks/useCountUp';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { SensorGlyph } from './SensorGlyph';
+import { Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip';
 
 type Props = {
   sensor: SensorName;
@@ -67,15 +68,22 @@ export function SensorCard({ sensor, value, buffer, threshold }: Props) {
           </p>
         </div>
 
-        <div
-          className="shrink-0 rounded-xl p-2.5"
-          style={{
-            color: meta.accent,
-            backgroundColor: 'color-mix(in oklab, currentColor 12%, transparent)',
-          }}
-        >
-          <SensorGlyph sensor={sensor} className="size-7" />
-        </div>
+        <Tooltip>
+            <TooltipTrigger asChild>
+              <div
+                className="shrink-0 rounded-xl p-2.5"
+                style={{
+                  color: meta.accent,
+                  backgroundColor: 'color-mix(in oklab, currentColor 12%, transparent)',
+                }}
+              >
+                <SensorGlyph sensor={sensor} className="size-7" />
+              </div>
+            </TooltipTrigger>
+            <TooltipContent>
+              {meta.label}
+            </TooltipContent>
+          </Tooltip>
       </div>
 
       <div className="mt-4 h-8 w-full">
@@ -122,10 +130,17 @@ export function SensorCard({ sensor, value, buffer, threshold }: Props) {
           {SENSOR_STATE_LABEL[state]}
         </span>
         {threshold && (
-          <span className="value-tabular text-[color:var(--color-fg-subtle)]">
-            {threshold.min}–{threshold.max}
-            {meta.unit}
-          </span>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <span className="value-tabular text-[color:var(--color-fg-subtle)]">
+                {threshold.min}–{threshold.max}
+                {meta.unit}
+              </span>
+            </TooltipTrigger>
+            <TooltipContent>
+              Batas otomatis: alarm nyala di bawah {threshold.min}{meta.unit} atau di atas {threshold.max}{meta.unit}
+            </TooltipContent>
+          </Tooltip>
         )}
       </div>
     </motion.article>

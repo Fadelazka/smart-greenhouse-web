@@ -35,6 +35,12 @@ const ALL_COMPONENTS: HardwareComponentId[] = [
   'potentiometer',
   'relay',
   'lcd',
+  'oled',
+  'ldr',
+  'ultrasonic',
+  'fan',
+  'pump',
+  'growLight',
 ];
 
 function initialStatus(): Record<HardwareComponentId, HardwareStatus> {
@@ -44,6 +50,12 @@ function initialStatus(): Record<HardwareComponentId, HardwareStatus> {
     potentiometer: 'normal',
     relay: 'normal',
     lcd: 'normal',
+    oled: 'normal',
+    ldr: 'normal',
+    ultrasonic: 'normal',
+    fan: 'normal',
+    pump: 'normal',
+    growLight: 'normal',
   };
 }
 

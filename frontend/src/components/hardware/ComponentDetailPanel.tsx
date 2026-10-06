@@ -4,6 +4,7 @@ import { ComponentDetailEmpty } from './ComponentDetailEmpty';
 import { ComponentDetailFull } from './ComponentDetailFull';
 import type { HardwareVerdict } from './useHardwareStatus';
 import type { HardwareComponentId } from '@/types';
+import type { QualityTier } from '../three/sceneQuality';
 
 /**
  * Panel detail komponen: dispatcher antara default state dan detail lengkap.
@@ -26,28 +27,33 @@ export function ComponentDetailPanel({
   still,
   onSelect,
   onClear,
+  quality = 'tinggi',
 }: {
   selected: HardwareComponentId | null;
   verdict: HardwareVerdict;
   still: boolean;
+  /** Tingkat kualitas scene, diteruskan ke pratinjau mini. */
+  quality?: QualityTier;
   onSelect: (id: HardwareComponentId) => void;
   onClear: () => void;
 }) {
   return (
-    <div className="flex flex-col rounded-xl border border-border bg-card/70 p-6">
+    <div className="flex h-full flex-col rounded-xl border border-border bg-card/70 p-6">
       {/*
-        Tinggi scroll disamakan dengan panel Log di sebelahnya supaya kedua
-        kolom berhenti sejajar di bagian atas dan bawah.
+        Tinggi panel ikut tinggi baris grid, bukan tinggi tetap.
 
-        `min-h-0` itu wajib, bukan kosmetik: flex child-scroll di dalam
-        `flex-col` akan menolak ikut menyusut tanpa itu, sehingga panel ini
-        pernah memaksa halaman jadi lebih tinggi dari scene 3D.
+        Versi lama mengunci area isi di `max-h-[34rem]`. Karena isi default
+        state hanya totaled di bawah tinggi itu, panel terlihat setengah jadi
+        dengan celah besar di bawah - persis keluhan "cuma setengah tinggi".
+        Sekarang panel adalah `flex-col` setinggi barisnya (`h-full`) dan area
+        isi memakai `flex-1`, jadi isinya ikut mengisi sampai bawah dan ikut
+        menggulir sendiri kalau kontennya lebih panjang.
 
-        Default state sengaja dibuat muat tanpa menggulir: preview 280px +
-        heading + grid 2 kolom + instruksi totaled di bawah 34rem. Kelima
-        komponen karena itu selalu terlihat tanpa scroll.
+        `min-h-0` tetap wajib, bukan kosmetik: flex child-scroll di dalam
+        `flex-col` menolak ikut menyusut tanpa itu, sehingga panel ini pernah
+        memaksa halaman jadi lebih tinggi dari scene 3D.
       */}
-      <div className="max-h-[34rem] min-h-0 overflow-y-auto">
+      <div className="flex-1 min-h-0 overflow-y-auto">
         <AnimatePresence mode="wait" initial={false}>
           <motion.div
             key={selected ?? 'empty'}
@@ -57,12 +63,13 @@ export function ComponentDetailPanel({
             transition={{ duration: FADE, ease: 'easeOut' }}
           >
             {selected === null ? (
-              <ComponentDetailEmpty still={still} onSelect={onSelect} />
+              <ComponentDetailEmpty still={still} onSelect={onSelect} quality={quality} />
             ) : (
               <ComponentDetailFull
                 component={selected}
                 verdict={verdict}
                 still={still}
+                quality={quality}
                 onClear={onClear}
               />
             )}

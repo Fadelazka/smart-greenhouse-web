@@ -64,7 +64,7 @@ export function ActuatorControl({ actuator, state, disabled, onLocalState }: Pro
       if (left === 0) {
         setOverrideUntil(null);
         onLocalState(actuator, 'auto');
-        setMessage('Override selesai, kembali ke mode auto');
+        setMessage('Kontrol manual selesai, kembali ke mode auto');
       }
     };
 
@@ -99,7 +99,7 @@ export function ActuatorControl({ actuator, state, disabled, onLocalState }: Pro
       setMessage(
         next === 'auto'
           ? 'Dikembalikan ke mode auto'
-          : `Manual override aktif ${OVERRIDE_SECONDS} detik`,
+          : `Kontrol manual aktif ${OVERRIDE_SECONDS} detik`,
       );
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'Gagal mengirim perintah');
@@ -190,7 +190,7 @@ export function ActuatorControl({ actuator, state, disabled, onLocalState }: Pro
             ? 'Perangkat offline, kontrol dinonaktifkan'
             : state === 'auto'
               ? 'Keputusan diambil ESP32 secara otomatis'
-              : `Perintah manual aktif, ESP32 kembali ke auto dalam ${OVERRIDE_SECONDS} detik`)}
+              : `Kontrol manual aktif, ESP32 kembali ke auto dalam ${OVERRIDE_SECONDS} detik`)}
       </p>
 
       <Dialog
@@ -253,5 +253,5 @@ function confirmDescription(actuator: ActuatorName, next: ActuatorState | null):
   }
 
   const action = next === 'on' ? 'menyalakan' : 'mematikan';
-  return `Perintah manual ${action} ${label} selama ${OVERRIDE_SECONDS} detik, lalu ESP32 kembali ke mode auto. Perintah ini menggantikan keputusan otomatis perangkat.`;
+  return `Kontrol manual ${action} ${label} selama ${OVERRIDE_SECONDS} detik, lalu ESP32 kembali ke mode auto. Perintah ini menggantikan keputusan otomatis perangkat.`;
 }

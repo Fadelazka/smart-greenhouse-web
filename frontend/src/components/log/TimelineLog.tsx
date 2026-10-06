@@ -12,6 +12,7 @@ import {
 import { ACTIVITY_META, type ActivityRow, type ActivityType } from '@/types';
 import { cn, formatDateTime } from '@/lib/utils';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
+import { EmptyState } from '@/components/ui/EmptyState';
 
 const ICONS: Record<string, LucideIcon> = {
   actuator_on: Power,
@@ -141,16 +142,27 @@ export function TimelineLog({ entries, loading }: Props) {
   );
 }
 
-export function TimelineEmpty() {
+/**
+ * Empty state untuk timeline aktivitas.
+ *
+ * "Belum ada aktivitas" sendirian tidak menjelaskan apa yang perlu dilakukan user,
+ * jadi versinya menambahkan kalimat penyebab dan tombol untuk mencoba lagi.
+ * Di sini tombolnya "Muat ulang" karena log sudah ada, hanya perlu menarik
+ * ulang dari server - berbeda dari "Belum ada data. Pastikan ESP32 terhubung."
+ * yang dipakai saat memang belum pernah ada telemetry.
+ */
+export function TimelineEmpty({ onRetry }: { onRetry?: () => void }) {
   return (
-    <div className="glass grid place-items-center gap-2 px-5 py-12 text-center">
-      <Leaf className="size-8 text-[color:var(--color-canopy)]" aria-hidden="true" />
-      <p className="text-[14px] font-medium">Belum ada aktivitas</p>
-      <p className="max-w-sm text-[13px] text-[color:var(--color-fg-muted)]">
-        Setiap perubahan mode, aktuator, dan ambang akan muncul di sini sebagai
-        ruas batang baru.
-      </p>
-    </div>
+    <EmptyState
+      Icon={Leaf}
+      title="Belum ada aktivitas"
+      description={
+        onRetry
+          ? 'Perubahan mode, aktuator, dan batas otomatis akan muncul di sini setelah perangkat mengirim data.'
+          : 'Belum ada data. Pastikan ESP32 terhubung, lalu coba lagi.'
+      }
+      action={onRetry ? { label: 'Muat Ulang', onClick: onRetry } : undefined}
+    />
   );
 }
 

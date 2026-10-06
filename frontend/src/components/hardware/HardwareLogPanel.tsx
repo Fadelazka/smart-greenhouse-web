@@ -1,8 +1,9 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { HARDWARE_PARTS, STATUS_LABEL } from './hardwareData';
 import { MAX_ENTRIES, useHardwareLogStore } from '@/store/hardwareLogStore';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
+import { ScrollText } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import type { HardwareLogEntry, HardwareStatus } from '@/types';
 
@@ -21,19 +22,56 @@ import type { HardwareLogEntry, HardwareStatus } from '@/types';
  *    sparkline: pengguna hanya perlu membaca kejadian terbaru, dan
  *    daftar yang tumbuh tanpa batas akan membuat panel sulit dipindai.
  *
- * 3. Tinggi area daftar dikunci (`LIST_HEIGHT`), bukan `flex-1` dan bukan
- *    `max-h`. Keduanya salah untuk keperluan ini: `flex-1` membuat tinggi
- *    ikut berubah mengikuti isi daftar, dan `max-h` tidak membatasi apa pun
- *    selama pembungkus luarnya bukan flex container. Tinggi tetaplah yang
- *    membuat panel ini tidak pernah menimpa panel di bawahnya.
+ * 3. Panel punya plafon tinggi (`max-h-[500px]`, turun ke 400px di layar
+ *    sempit) dan hanya daftar di dalamnya yang bergulir. Header dan filter
+ *    ikut di luar area gulir, jadi keduanya tidak pernah ikut tergeser.
  *
- *    Versi sebelumnya memakai `max-h-80` pada pembungkus blok biasa, sehingga
- *    `flex-1` di dalam daftar tidak pernah mendapat tinggi yang terikat dan
- *    daftarnya meluber melewati batas itu.
+ *    Alasannya langsung: log bisa berisi 50 entri, dan tiap entri punya dua baris
+ *    penjelasan panjang dari telemetry. Tanpa plafon, 50 entri itu menambah
+ *    tinggi halaman ratusan piksel dan menimpa Dev Mode di bawahnya.
+ *
+ *    `max-h` hanya berguna kalau pembungkus luarnya flex container dengan
+ *    `min-h-0`, kalau tidak `flex-1` di dalam daftar tidak pernah mendapat
+ *    tinggi terikat dan daftarnya meluber melewati batas.
+ *
+ * 4. Auto-scroll ke entri terbaru hanya jalan saat pengguna sedang di posisi
+ *    terbaru. Selalu memaksa `scrollTop` ke atas akan merebut kendali scroll
+ *    dari orang yang sedang membaca kejadian lama, jadi posisi scroll
+ *    dilacak dan entri yang terlewat dihitung untuk indikator "log baru".
  */
 
-/** Panjang area daftar yang bisa digulir. */
-const LIST_HEIGHT = 'h-72';
+/**
+ * Plafon tinggi panel.
+ *
+ * Nilai `max-h` yang dipakai di dua breakpoint: 400px di mobile supaya tidak
+ * memakan layar, 500px di layar lebar. Daftar memakai `flex-1` di dalam
+ * plafon itu, jadi panel ikut memendek kalau lognya sedikit dan ikut penuh
+ * sampai batas atas kalau lognya banyak.
+ */
+const PANEL_MAX_HEIGHT = 'max-h-[400px] sm:max-h-[500px]';
+
+/**
+ * Jarak scroll yang masih dianggap "di posisi terbaru", dalam piksel.
+ *
+ * Store menaruh entri terbaru di indeks 0, jadi posisi terbaru adalah
+ * `scrollTop === 0`. Ambang 24px dipakai supaya `scrollTop` yang sedikit
+ * nonzero karena pembulatan perangkat tidak langsung dianggap sedang menggulir.
+ */
+const NEAR_TOP_SLOP = 24;
+
+/**
+ * Batas panjang area daftar yang bisa digulir.
+ *
+ * `min-h-72` memberi tinggi minimum yang berguna saat log masih sedikit, dan
+ * `flex-1` membuatnya ikut mengisi sisa tinggi panel sampai plafon `max-h`.
+ * `min-h-0` wajib ada berdampingan dengan `flex-1`: tanpa itu item flex tidak
+ * pernah boleh menyusut lebih kecil dari isinya, jadi `overflow-y-auto` tidak
+ * pernah aktif dan daftar tetap meluber.
+ *
+ * `min-h-72` (= 288px) menjaga daftar tetap punya tinggi berguna kalau lognya
+ * masih sedikit, sehingga panel tidak ikut menyusut jadi gepeng.
+ */
+const LIST_HEIGHT = 'scroll-thin min-h-0 flex-1 overflow-y-auto';
 
 /** Varian Badge per status tujuan, dipakai bersama oleh badge dan filter. */
 const BADGE_VARIANT: Record<HardwareStatus, 'success' | 'warning' | 'destructive'> = {
@@ -63,11 +101,69 @@ export function HardwareLogPanel() {
   const clear = useHardwareLogStore((s) => s.clear);
   const [filter, setFilter] = useState<Filter>('all');
 
+  const listRef = useRef<HTMLUListElement | null>(null);
+  const [atTop, setAtTop] = useState(true);
+  const [missedCount, setMissedCount] = useState(0);
+
   const visible = filter === 'all' ? entries : entries.filter((e) => e.to === filter);
   const hiddenCount = entries.length - visible.length;
 
+  /**
+   * Auto-scroll hanya jalan kalau pengguna sedang di posisi terbaru.
+   *
+   * Store menaruh entri baru di indeks 0, jadi "terbaru" ada di atas. Kalau
+   * pengguna sedang menggulir ke bawah untuk membaca kejadian lama, memaksa
+   * `scrollTop` ke 0 akan merebut kendali scroll dan membuat mereka kehilangan
+   * tempat. Karena itu posisi scroll dicatat di `atTop`, dan hanya saat
+   * `atTop` benar-benar true daftar yang digulir ke atas.
+   */
+  const handleScroll = () => {
+    const el = listRef.current;
+    if (!el) return;
+    const nearTop = el.scrollTop <= NEAR_TOP_SLOP;
+    setAtTop(nearTop);
+    if (nearTop) setMissedCount(0);
+  };
+
+  /*
+    Efek ini menutupi sumber "entri baru": `entries.length` naik setiap kali
+    store push. Dipakai panjang, bukan isi array, supaya perubahan isi array
+    lain tidak memicu. `atTop` sengaja tidak ada di dependensi - kalau
+    berubah, daftar akan melompat ke atas tepat saat pengguna sedang menggulir.
+  */
+  useEffect(() => {
+    /*
+      `clear()` membuat `entries.length` turun ke 0. Itu bukan "entri baru",
+      jadi penghitung harus dinolkan, bukan ditambah.
+    */
+    if (entries.length === 0) {
+      setMissedCount(0);
+      return;
+    }
+
+    if (!atTop) {
+      setMissedCount((n) => n + 1);
+      return;
+    }
+    const el = listRef.current;
+    if (el) el.scrollTop = 0;
+  }, [entries.length]);
+
+  /* Klik "log baru" mengembalikan daftar ke entri terbaru. */
+  const jumpToNewest = () => {
+    const el = listRef.current;
+    if (el) el.scrollTop = 0;
+    setAtTop(true);
+    setMissedCount(0);
+  };
+
   return (
-    <div className="flex min-h-0 flex-col overflow-hidden rounded-xl border border-border bg-card/70">
+    <div
+      className={cn(
+        'flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-border bg-card/70',
+        PANEL_MAX_HEIGHT,
+      )}
+    >
       <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border px-4 py-3">
         <div className="flex items-baseline gap-2">
           <h3 className="text-[13px] font-semibold text-foreground">Log Hardware</h3>
@@ -116,17 +212,47 @@ export function HardwareLogPanel() {
         )}
       </div>
 
+      {/*
+        Indikator entri baru. Hanya dirender saat pengguna sedang menggulir
+        menjauhi posisi terbaru, jadi tidak pernah menutupi daftar yang sedang
+        dibaca. Tombolnya sekaligus satu-satunya cara "tidak menggulir otomatis"
+        bisa dipatikan setelah selesai.
+      */}
+      {missedCount > 0 && (
+        <div className="flex shrink-0 justify-center border-b border-border/60 px-4 py-1.5">
+          <button
+            type="button"
+            onClick={jumpToNewest}
+            className="rounded-full bg-primary/10 px-3 py-1 font-[family-name:var(--font-mono)] text-[11px] text-primary transition-colors hover:bg-primary/20"
+          >
+            {missedCount} log baru - ke atas
+          </button>
+        </div>
+      )}
+
+      {/*
+        Dua kondisi kosong memakai wrapper yang sama supaya panel tetap setinggi
+        plafonnya, tidak ikut menyusut jadi seukuran teks. Ikon `ScrollText`
+        ditambahkan supaya pesan kosong terbaca sebagai kondisi, bukan teks
+        yatim di panel besar.
+      */}
       {entries.length === 0 ? (
-        <p className="px-4 py-6 text-center text-[13px] text-muted-foreground">
-          Belum ada perubahan status. Log terisi otomatis saat komponen berpindah dari normal ke
-          peringatan atau error.
-        </p>
+        <div className="flex flex-1 flex-col items-center justify-center gap-2 px-6 py-8 text-center">
+          <ScrollText className="size-6 text-fg-subtle" aria-hidden="true" />
+          <p className="max-w-[28rem] text-[13px] leading-relaxed text-muted-foreground">
+            Belum ada perubahan status. Log terisi otomatis saat komponen berpindah dari normal ke
+            peringatan atau error.
+          </p>
+        </div>
       ) : visible.length === 0 ? (
-        <p className="px-4 py-6 text-center text-[13px] text-muted-foreground">
-          Tidak ada entri dengan status {STATUS_LABEL_ID[filter as HardwareStatus]}.
-        </p>
+        <div className="flex flex-1 flex-col items-center justify-center gap-2 px-6 py-8 text-center">
+          <ScrollText className="size-6 text-fg-subtle" aria-hidden="true" />
+          <p className="max-w-[28rem] text-[13px] leading-relaxed text-muted-foreground">
+            Tidak ada entri dengan status {STATUS_LABEL_ID[filter as HardwareStatus]}.
+          </p>
+        </div>
       ) : (
-        <ul className={cn('shrink-0 overflow-y-auto', LIST_HEIGHT)}>
+        <ul ref={listRef} onScroll={handleScroll} className={LIST_HEIGHT}>
           {visible.map((entry) => (
             <LogRow key={entry.id} entry={entry} />
           ))}
