@@ -8,8 +8,9 @@ Commit terakhir saat dokumen ini ditulis: `93492c9` (Fitur 3/4/5/6 + landing)
 
 ## Ringkasan
 
-Enam fitur baru dikerjakan berurutan. **Lima selesai (1, 3, 4, 5, 6)**, satu menunggu
-(Fitur 2). Semua yang sudah dikerjakan sudah melewati `npm run typecheck` dan
+Enam fitur baru dikerjakan berurutan. **Fitur 1, 3, 4, 5, 6 selesai.** Fitur 2
+dipecah dua tahap: **tahap backend sudah selesai**, tahap frontend masih menunggu.
+Semua yang sudah dikerjakan sudah melewati `npm run typecheck` dan
 `npm run build` yang bersih.
 
 | # | Fitur | Status | Catatan |
@@ -19,7 +20,7 @@ Enam fitur baru dikerjakan berurutan. **Lima selesai (1, 3, 4, 5, 6)**, satu men
 | 4 | Text animation on scroll di Beranda | **SELESAI** | nested opacity diperbaiki |
 | 5 | Animasi item di bawah hero | **SELESAI** | hover + stagger + ikon |
 | 1 | Toggle siang/malam di `/visualisasi` | **SELESAI** | transisi 0.8s + kamera mundur |
-| 2 | Login role (Admin / User) + registrasi | **PENDING** | paling besar, sentuh backend + DB |
+| 2 | Login role (Admin / User) + registrasi | **SEPARUH** | backend selesai, frontend menunggu |
 
 Catatan: urutan pengerjaan yang disepakati adalah 3 → 6 → 4 → 5 → 1 → 2. Fitur 4 dan 5
 dikerjakan lebih awal dari rencana awal karena keduanya berada di `Landing.tsx` dan
@@ -361,32 +362,79 @@ yang keluar di sisi kanan.
   dirasa kurang tegas, glyf `700` sudah ada di package yang terpasang - cukup tambahkan
   import `@fontsource/jetbrains-mono/700.css` di `main.tsx`, tanpa dependency baru.
 
-**Feature 2** paling besar: backend + database + frontend. Admin seed wajib
-`admin@greenhouse.com` / `admin123` / role `admin`. Data user existing tidak boleh dihapus.
+## Fitur 2 — Login role + registrasi
 
-### Temuan penting untuk Feature 2
+Fitur ini dipecah dua tahap supaya backend bisa di-commit dan diuji sendiri dulu.
 
-`SUPABASE_DB_URL` di `backend/.env` **kosong**, jadi backend jalan di mode fallback
-in-memory + `backend/.data/fallback.json`. Pada mode itu `db.findUserByEmail()`
-selalu `null` dan `db.insertUser()` tidak melakukan apa-apa - user hanya bisa login
-lewat `DEMO_USERS` yang hardcoded di `routes/auth.routes.ts`.
+**Status tahap 1 (backend): selesai.** commit `cc4c941` + `956be02`.
+**Status tahap 2 (frontend): pending**, dikerjakan di sesi terpisah.
 
-Artinya: menghapus akun demo tanpa menambah dukungan user di fallback akan membuat
-login mustahil total. Keputusan yang diambil: **tambah dukungan `users` di fallback**
-(in-memory + `fallback.json`) plus auto-seed admin saat backend start, sehingga login
-dan register jalan tanpa Supabase, dan otomatis pindah ke PostgreSQL kalau
-`SUPABASE_DB_URL` diisi.
+### Yang sudah selesai (backend)
 
-Kondisi repo saat Feature 2 mulai:
+| Hal | Catatan |
+|-----|---------|
+| `DEMO_USERS` dihapus dari `routes/auth.routes.ts` | kredensial tidak lagi hardcoded di kode |
+| `DEMO_ACCOUNTS` (password plaintext) dihapus dari respons `/settings/users` | |
+| Fallback in-memory menyimpan `users` | ini prasyarat: tanpa ini register mustahil |
+| Endpoint `/register`, `/forgot-password`, `/reset-password` | `/login` dan `/me` dipertahankan |
+| Reset token disimpan sebagai SHA-256 | hash-nya di-index; token mentah tidak pernah disimpan |
+| Seed admin tunggal `admin@greenhouse.com` / `admin123` | `seedAdminUser()` dipanggil saat boot, jadi mode in-memory selalu punya akun masuk |
+| Rate limit 5/IP/jam **per endpoint** | key `namaEndpoint:ip`, kalau hanya per IP: gagal register memblokir forgot-password |
+| `JWT_EXPIRES_IN` 12h → 7d | |
+| `requireAdmin()` + gate `/control/actuator`, `/control/mode` | sebelumnya operator bisa menyalakan pompa |
+
+### Bug yang ditemukan dan sudah diperbaiki
+
+1. **`/notifications/telegram/test` praktis tidak pernah bisa dipakai.** Route itu
+   tidak punya `requireAuth`, jadi `requireRole('admin')` selalu melihat `req.auth`
+   kosong dan membalas 401 — bahkan untuk admin. Sekarang `requireAuth, requireAdmin()`.
+2. **JSON rusak dibalas 500** "Terjadi kesalahan di server", menyamar seperti bug
+   backend. Sekarang 400.
+3. **Rate limit berbagi key per IP saja**, jadi lima kali gagal register ikut
+   memblokir forgot-password selama sisa jam.
+
+### Keputusan yang perlu diketahui
+
+- `SUPABASE_DB_URL` di `backend/.env` **kosong**, jadi backend jalan di mode fallback
+  in-memory + `backend/.data/fallback.json`. Sebelum fitur ini, `findUserByEmail()`
+  selalu `null` dan `insertUser()` tidak melakukan apa-apa — satu-satunya cara login
+  adalah daftar `DEMO_USERS` yang hardcoded. Karena itu dukungan `users` ditambahkan ke
+  fallback **sebelum** daftar hardcoded dihapus, dan otomatis pindah ke PostgreSQL kalau
+  `SUPABASE_DB_URL` diisi nanti.
+- **Aturan password: panjang minimal 8 karakter saja, tanpa komposisi.** Admin seed
+  memakai `admin123` yang tidak punya huruf besar; kalau register mewajibkan huruf
+  besar, akun bootstrap melanggar aturannya sendiri. Satu aturan untuk register dan
+  reset password.
+- **Role memakai `admin` | `operator`** yang sudah ada, bukan `admin` | `user`.
+  "User biasa" = `operator`, jadi tidak ada migrasi role.
+- Reset link **dicetak ke console backend**. Belum ada SMTP di project ini.
+
+### Pending — Tahap 2 (frontend auth)
+
+Belum ada satupun dari ini yang dikerjakan:
+
+- `Login.tsx`: hapus card akun demo + autofill, tambah link "Lupa Password?" dan
+  "Belum punya akun?", divider + 3 tombol OAuth (Option A: brand color, klik →
+  toast "Fitur OAuth sedang dikembangkan")
+- `Register.tsx` (baru): nama/email/password/konfirmasi, auto-login → `/dashboard`
+- `ForgotPassword.tsx` (baru) dan `ResetPassword.tsx` (baru, token dari URL)
+- `components/auth/ProtectedRoute.tsx` dan `AdminOnly.tsx` (baru)
+- `hooks/useAuth.ts` (baru): token di localStorage key `auth-token`
+- `App.tsx`: route `/register`, `/forgot-password`, `/reset-password/:token` + `<AuthProvider>`
+- `AppShell.tsx`: hapus menu "Beranda", bungkus logo dengan `<Link to="/">`,
+  badge role di profil user (admin = hijau, operator = abu), logout → `/`
+- Role-based UI: toggle aktuator disabled untuk operator (tooltip "Hanya admin");
+  di `Pengaturan` operator hanya lihat profil + ubah password sendiri
+- Verifikasi: `npm run typecheck` + `npm run build` frontend
+
+### Kondisi repo yang sudah jadi modal
 
 - Route guard **sudah ada** (`RequireAuth` di `App.tsx`), dan `/dashboard`,
-  `/riwayat`, `/log`, `/visualisasi`, `/pengaturan` sudah terlindungi.
-- `requireRole('admin')` **sudah ada** di `middleware/auth.ts` (nama file bukan
-  `requireAdmin.ts`), sudah dipakai untuk `/control/restart`, `/settings/*`,
-  `/notifications/telegram/test`. Yang belum: `/control/actuator` dan `/control/mode`.
-- Role di codebase adalah `admin` | `operator`, bukan `admin` | `user`. "User biasa"
-  dipetakan ke `operator`, jadi tidak perlu migrasi role.
+  `/riwayat`, `/log`, `/visualisasi`, `/pengaturan` sudah terlindungi. Pertimbangkan
+  apakah mau dipindah ke `components/auth/ProtectedRoute.tsx` atau tetap di `App.tsx`.
+- `requireRole('admin')` **sudah ada** di `middleware/auth.ts`, kini dipakai juga oleh
+  `/control/actuator` dan `/control/mode`.
 - Tidak ada tombol "Bersihkan Log" di UI sekarang, jadi tidak ada yang perlu
-  disembunyikan untuk operator.
+  disembunyikan untuk operator (brief menyebutnya, tapi belum ada).
 - Tidak ada dependency OAuth. Tombol Google/GitHub/Facebook pakai Option A:
   tampil dengan brand color, klik → toast "sedang dikembangkan".
