@@ -1,17 +1,38 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useFrame } from '@react-three/fiber';
+import { useFrame, useThree } from '@react-three/fiber';
 import { Instance, Instances, RoundedBox, Sparkles } from '@react-three/drei';
 import { type QualityTier } from './sceneQuality';
 import {
+  Color,
   DoubleSide,
   Euler,
   PlaneGeometry,
   Quaternion,
   Vector3,
+  type BufferAttribute,
   type DirectionalLight,
   type Fog,
   type HemisphereLight,
+  type MeshPhysicalMaterial,
+  type MeshStandardMaterial,
+  type Points,
 } from 'three';
+import {
+  GROW_LIGHT_DAY,
+  GROW_LIGHT_NIGHT,
+  GREENHOUSE_DAY,
+  GREENHOUSE_NIGHT,
+  NIGHT_STAR_COLOR,
+  NIGHT_STAR_COUNT,
+  NIGHT_STAR_SIZE,
+  SOIL_DAY,
+  SOIL_NIGHT,
+  advanceBlend,
+  colorize,
+  easeInOut,
+  type BlendRef,
+  type TimeOfDay,
+} from '../visualization/timeOfDay';
 
 /**
  * Rangka greenhouse, kaca, ventilasi atap, dan tanah - semuanya primitive.
@@ -308,7 +329,8 @@ function valueNoise(x: number, z: number): number {
  * verteksnya digeser mengikuti dua oktave noise, lalu normal dihitung ulang
  * supaya gundukan menerima cahaya dengan benar.
  */
-function SoilGround() {
+function SoilGround({ blendRef }: { blendRef: BlendRef }) {
+  const materialRef = useRef<MeshStandardMaterial>(null);
   const geometry = useMemo(() => {
     const geo = new PlaneGeometry(17, 17, 48, 48);
     const position = geo.attributes.position;
@@ -327,7 +349,16 @@ function SoilGround() {
     return geo;
   }, []);
 
+  const dayColor = useMemo(() => new Color(SOIL_DAY), []);
+  const nightColor = useMemo(() => new Color(SOIL_NIGHT), []);
+
   useEffect(() => () => geometry.dispose(), [geometry]);
+
+  useFrame(() => {
+    const material = materialRef.current;
+    if (!material) return;
+    material.color.lerpColors(dayColor, nightColor, easeInOut(blendRef.current));
+  });
 
   return (
     <mesh
@@ -336,8 +367,54 @@ function SoilGround() {
       rotation={[-Math.PI / 2, 0, 0]}
       position={[0, -0.02, 0]}
     >
-      <meshStandardMaterial color="#2e2418" roughness={1} metalness={0} />
+      <meshStandardMaterial
+        ref={materialRef}
+        color={SOIL_DAY}
+        roughness={1}
+        metalness={0}
+      />
     </mesh>
+  );
+}
+
+/**
+ * Bintang untuk mode malam.
+ *
+ * `Sparkles` dari drei tidak punya properti `opacity` yang bisa dianimasikan:
+ * shader-nya membaca atribut `opacity` per vertex, bukan properti material.
+ * Jadi redupannya dilakukan dengan menulis ulang isi buffer atribut itu.
+ *
+ * 50 titik jauh di bawah ambang fill-rate, jadi tidak ada alasan untuk memangkas
+ * jumlahnya saat transisi.
+ */
+function NightStars({ blendRef, still }: { blendRef: BlendRef; still: boolean }) {
+  const points = useRef<Points>(null);
+
+  useFrame(() => {
+    const target = still ? 0 : blendRef.current;
+    const attribute = points.current?.geometry.getAttribute(
+      'opacity',
+    ) as BufferAttribute | undefined;
+    if (!attribute) return;
+
+    const values = attribute.array as Float32Array;
+    for (let i = 0; i < values.length; i++) values[i] = target;
+    attribute.needsUpdate = true;
+  });
+
+  return (
+    <Sparkles
+      ref={points}
+      count={NIGHT_STAR_COUNT}
+      scale={[SPAN_X * 1.6, WALL_H * 1.4, SPAN_Z * 1.6]}
+      // `midRoofY` yang ada di file ini sifatnya lokal di `buildFrame`, jadi
+      // tinggi atap dihitung ulang dari konstanta modul yang sama.
+      position={[0, (WALL_H + RIDGE_H) / 2 + 1.4, 0]}
+      size={NIGHT_STAR_SIZE}
+      speed={0.08}
+      opacity={0}
+      color={NIGHT_STAR_COLOR}
+    />
   );
 }
 
@@ -421,10 +498,12 @@ function GreenhouseStructure({
   still = false,
   quality = 'tinggi',
   active = true,
+  blendRef,
 }: {
   still?: boolean;
   quality?: QualityTier;
   active?: boolean;
+  blendRef: BlendRef;
 }) {
   const frame = useMemo(buildFrame, []);
   const vents = useMemo(() => [buildRoofVent(1), buildRoofVent(-1)], []);
@@ -453,7 +532,7 @@ function GreenhouseStructure({
 
   return (
     <group>
-      <SoilGround />
+      <SoilGround blendRef={blendRef} />
 
       {/* Seluruh rangka greenhouse dalam satu draw call. */}
       <Instances limit={frame.length} range={frame.length}>
@@ -543,13 +622,19 @@ function GreenhouseStructure({
         </group>
       ))}
 
-      <GreenhouseHardware still={still} />
+      <GreenhouseHardware still={still} blendRef={blendRef} />
+
+      {/*
+        Bintang malam. Jumlahnya mengikuti aturan partikel yang sudah ada di
+        file ini: 0 di tingkat `rendah`, 50 di `tinggi`.
+      */}
+      {quality !== 'rendah' && <NightStars blendRef={blendRef} still={still} />}
 
       {/*
         Debu melayang di dalam ruangan. Jumlah dan ukurannya dibatasi karena
         partikel mahal, dan dimatikan saat `still` supaya tidak ada gerak.
       */}
-      {!still && (
+      {!still && sparkleCount > 0 && (
         <Sparkles
           count={sparkleCount}
           scale={[SPAN_X * 0.82, WALL_H * 0.9, SPAN_Z * 0.82]}
@@ -565,86 +650,90 @@ function GreenhouseStructure({
 }
 
 /**
- * Siklus siang-malam.
+ * Pencahayaan siang dan malam.
  *
- * Pakai waktu lokal asli (jam saat ini) supaya background berubah sesuai
- * jam nyata, sesuai spesifikasi F3.3 di PLANNING.md. Perhitungan dilakukan
- * hanya di presentation layer (L874).
+ * Sebelumnya komponen ini membaca jam lokal asli setiap frame, jadi pencahayaan
+ * berubah sendiri mengikuti waktu nyata. Sekarang mode datang dari toggle di
+ * halaman, dan transisi antar mode ditangani `advanceBlend`.
  *
- * Elevasi matahari dihitung secara sederhana: 0 jam = tengah malam, 12 jam =
- * zenit. Itu cukup untuk gradien siang/senja/malam tanpa perhitungan
- * astronomi rumit.
+ * Konsekuensi yang disengaja: siklus otomatis berdasarkan jam nyata sudah tidak
+ * ada. Mode siang selalu memakai preset `GREENHOUSE_DAY`, yang angkanya disalin
+ * dari cabang `still` versi lama, sehingga tampilan siang tidak berubah.
+ *
+ * `still` (prefers-reduced-motion) melompat langsung ke target tanpa interpolasi.
+ * Ini bukan sekadar optimasi: pengguna yang meminta gerakan seminimal mungkin
+ * tidak perlu melihat scene bertransisi sama sekali.
+ *
+ * Catatan soal "ambient": greenhouse tidak punya `ambientLight` terpisah.
+ * `hemisphereLight` yang sudah ada sejak awal berperan sebagai pengisi ambient,
+ * jadi angka 0.2 dari spesifikasi diterapkan ke intensitasnya.
  */
-function DayNightCycle({ still }: { still: boolean }) {
+function DayNightCycle({
+  still,
+  timeOfDay,
+  blendRef,
+}: {
+  still: boolean;
+  timeOfDay: TimeOfDay;
+  blendRef: BlendRef;
+}) {
   const sun = useRef<DirectionalLight>(null);
   const hemi = useRef<HemisphereLight>(null);
   const fog = useRef<Fog>(null);
+  const { gl } = useThree();
 
-  useFrame(() => {
-    const now = new Date();
-    const hours = now.getHours() + now.getMinutes() / 60 + now.getSeconds() / 3600;
+  const day = useMemo(() => colorize(GREENHOUSE_DAY), []);
+  const night = useMemo(() => colorize(GREENHOUSE_NIGHT), []);
+  const scratch = useMemo(() => new Color(), []);
 
-    // 0 = tengah malam, 0.5 = tengah hari (12:00)
-    const t = (hours % 24) / 24;
-    const angle = (t - 0.25) * Math.PI * 2; // matahari terbit di timur
-    const elevation = Math.sin((t - 0.25) * Math.PI * 2);
+  // Dipakai agar frame yang sudah selesai tidak lagi menyentuh material apa pun.
+  const settled = useRef(false);
 
-    if (still) {
-      const dayAmountStill = Math.max(0, Math.sin((0.5 - 0.25) * Math.PI * 2)); // 12:00
-      if (sun.current) {
-        sun.current.position.set(0, 9, 3.2);
-        sun.current.color.setRGB(1, 0.96, 0.88);
-        sun.current.intensity = 1.35;
-      }
-      if (hemi.current) {
-        hemi.current.intensity = 0.35 + dayAmountStill * 0.75;
-      }
-      if (fog.current) {
-        fog.current.color.setRGB(0.07, 0.08, 0.11);
-      }
-      return;
-    }
+  const lerp = (from: number, to: number, t: number) => from + (to - from) * t;
 
-    const dayAmount = Math.max(0, elevation);
+  useFrame((_, delta) => {
+    const goal = timeOfDay === 'night' ? 1 : 0;
+    const next = still ? goal : advanceBlend(blendRef.current, timeOfDay, delta);
+
+    // Sudah target dan sudah pernah diterapkan: tidak ada yang perlu digambar ulang.
+    if (next === blendRef.current && settled.current) return;
+
+    blendRef.current = next;
+    settled.current = true;
+    const t = easeInOut(next);
 
     if (sun.current) {
+      sun.current.color.lerpColors(day.keyColor, night.keyColor, t);
+      sun.current.intensity = lerp(GREENHOUSE_DAY.keyIntensity, GREENHOUSE_NIGHT.keyIntensity, t);
+      // Posisi ikut bergeser supaya arah cahaya malam terasa berbeda, bukan
+      // sekadar terang yang dikurangi.
       sun.current.position.set(
-        Math.cos(angle) * 6,
-        Math.max(0.6, elevation * 9),
-        3.2,
+        lerp(0, 5, t),
+        lerp(9, 7.5, t),
+        lerp(3.2, -3.5, t),
       );
-      if (elevation > 0.25) {
-        sun.current.color.setRGB(1, 0.96, 0.88);
-        sun.current.intensity = 1.35;
-      } else if (elevation > 0) {
-        sun.current.color.setRGB(1, 0.62, 0.35);
-        sun.current.intensity = 0.75;
-      } else {
-        sun.current.color.setRGB(0.62, 0.7, 0.95);
-        sun.current.intensity = 0.3;
-      }
     }
 
     if (hemi.current) {
-      hemi.current.intensity = 0.35 + dayAmount * 0.75;
+      hemi.current.color.lerpColors(day.hemiSky, night.hemiSky, t);
+      hemi.current.groundColor.lerpColors(day.hemiGround, night.hemiGround, t);
+      hemi.current.intensity = lerp(GREENHOUSE_DAY.hemiIntensity, GREENHOUSE_NIGHT.hemiIntensity, t);
     }
 
     if (fog.current) {
-      const night = 1 - dayAmount;
-      fog.current.color.setRGB(
-        0.05 + dayAmount * 0.07,
-        0.07 + dayAmount * 0.08,
-        0.09 + dayAmount * 0.11 + night * 0.02,
-      );
+      fog.current.color.lerpColors(day.fog, night.fog, t);
     }
+
+    scratch.lerpColors(day.background, night.background, t);
+    gl.setClearColor(scratch);
   });
 
   return (
     <>
-      <hemisphereLight ref={hemi} args={['#cfe3f2', '#2a2118', 0.9]} />
+      <hemisphereLight ref={hemi} args={['#cfe3f2', '#2a2118', 1.1]} />
       <directionalLight
         ref={sun}
-        position={[6, 9, 3.2]}
+        position={[0, 9, 3.2]}
         intensity={1.35}
         castShadow
         shadow-mapSize={[1024, 1024]}
@@ -655,11 +744,10 @@ function DayNightCycle({ still }: { still: boolean }) {
         shadow-camera-top={9}
         shadow-camera-bottom={-9}
       />
-      <fog ref={fog} attach="fog" args={['#0d1117', 12, 34]} />
+      <fog ref={fog} attach="fog" args={['#12141c', 12, 34]} />
     </>
   );
 }
-
 /**
  * Hardware di dalam greenhouse (Area 5).
  * - DHT22 menggantung di tengah dengan kabel
@@ -668,9 +756,25 @@ function DayNightCycle({ still }: { still: boolean }) {
  * - Kipas DC di dinding dengan blade berputar
  * - LED grow light di atas dengan emissive kuning/ungu
  */
-function GreenhouseHardware({ still }: { still: boolean }) {
+function GreenhouseHardware({
+  still,
+  blendRef,
+}: {
+  still: boolean;
+  blendRef: BlendRef;
+}) {
   // still parameter reserved for future use
   void still;
+
+  const growLightMaterial = useRef<MeshPhysicalMaterial>(null);
+
+  useFrame(() => {
+    const material = growLightMaterial.current;
+    if (!material) return;
+    const t = easeInOut(blendRef.current);
+    material.emissiveIntensity = GROW_LIGHT_DAY + (GROW_LIGHT_NIGHT - GROW_LIGHT_DAY) * t;
+  });
+
   return (
     <group>
       {/* DHT22 menggantung di tengah */}
@@ -802,14 +906,22 @@ function GreenhouseHardware({ still }: { still: boolean }) {
         </group>
       </group>
 
-      {/* LED Grow Light di atas tengah */}
+      {/*
+        LED Grow Light di atas tengah.
+
+        Emissive-nya ditulis lewat ref, bukan lewat prop `emissiveIntensity`,
+        karena nilainya berubah mengikuti blend siang/malam. Menulis prop
+        ReactState setiap frame akan memicu render ulang komponen yang lebih
+        besar dari yang perlu; menulisi material secara langsung jauh murah.
+      */}
       <group position={[0, 3.8, 0.5]}>
         <mesh position={[0, 0, 0]} castShadow>
           <boxGeometry args={[1.0, 0.025, 0.5]} />
           <meshPhysicalMaterial
+            ref={growLightMaterial}
             color="#2a0a0a"
             emissive="#ffeb3b"
-            emissiveIntensity={3.2}
+            emissiveIntensity={GROW_LIGHT_DAY}
             roughness={0.15}
             metalness={0}
             envMapIntensity={0.8}

@@ -9,6 +9,8 @@ import { useInView } from '../hooks/useInView';
 import { BedTooltip } from '../components/three/PlantBed';
 import { HardwareSection } from '../components/hardware/HardwareScene';
 import { PageBackground } from '../components/layout/PageBackground';
+import { TimeOfDayToggle } from '../components/visualization/TimeOfDayToggle';
+import { timeOfDayStorage, type TimeOfDay } from '../components/visualization/timeOfDay';
 import {
   CONDITION_LABEL,
   bedCondition,
@@ -47,7 +49,18 @@ export default function Visualisasi() {
   const [cursor, setCursor] = useState({ x: 0, y: 0 });
   const controlsRef = useOrbitControls();
 
-    /*
+  /*
+    Mode pencahayaan. Default diambil dari localStorage, bukan selalu siang,
+    supaya pilihan pengguna bertahan setelah refresh.
+  */
+  const [timeOfDay, setTimeOfDay] = useState<TimeOfDay>(timeOfDayStorage.read);
+
+  const changeTimeOfDay = useCallback((next: TimeOfDay) => {
+    setTimeOfDay(next);
+    timeOfDayStorage.write(next);
+  }, []);
+
+  /*
     Scene ini dan scene perangkat keras berada di halaman yang sama. Tanpa
     keduanya tahu apakah mereka sedang terlihat, keduanya merender terus
     walaupun pengguna hanya melihat salah satunya, dan keduanya berebut kuota
@@ -151,6 +164,7 @@ export default function Visualisasi() {
           controlsRef={controlsRef}
           quality={tier}
           active={stageInView}
+          timeOfDay={timeOfDay}
         />
 
         {hovered !== null && hoverCondition !== null && (
@@ -184,14 +198,21 @@ export default function Visualisasi() {
           </div>
         </div>
 
-        {/* Tombol reset melayang di kanan atas. */}
-        <button
-          type="button"
-          onClick={resetView}
-          className="absolute right-4 top-4 z-10 rounded-xl border border-white/15 bg-black/70 px-3.5 py-2 text-[13px] text-white/90 shadow-xl backdrop-blur-md transition-colors hover:bg-black/85 hover:text-white"
-        >
-          Reset tampilan
-        </button>
+        {/*
+          Kontrol kanan atas: toggle siang/malam dan tombol reset dalam satu
+          baris. Keduanya diletakkan dalam wrapper yang sama supaya tidak
+          saling menimpa saat toggle bertambah lebar karena tooltip atau label.
+        */}
+        <div className="absolute right-4 top-4 z-10 flex items-center gap-2">
+          <TimeOfDayToggle value={timeOfDay} onChange={changeTimeOfDay} />
+          <button
+            type="button"
+            onClick={resetView}
+            className="rounded-xl border border-white/15 bg-black/70 px-3.5 py-2 text-[13px] text-white/90 shadow-xl backdrop-blur-md transition-colors hover:bg-black/85 hover:text-white"
+          >
+            Reset tampilan
+          </button>
+        </div>
 
         <Legend online={online} lastSeen={lastSeen} still={still} />
 
@@ -216,7 +237,7 @@ export default function Visualisasi() {
       </div>
 
       {/* Di bawah scene greenhouse: devices keras dengan wiring dan statusnya. */}
-      <HardwareSection still={still} />
+      <HardwareSection still={still} timeOfDay={timeOfDay} />
       </div>
     </div>
   );

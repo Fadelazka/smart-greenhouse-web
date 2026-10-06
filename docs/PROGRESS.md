@@ -2,14 +2,14 @@
 
 Status per: 6 Oktober 2026
 Branch: `main`
-Commit terakhir saat dokumen ini ditulis: `e40926a`
+Commit terakhir saat dokumen ini ditulis: `93492c9` (Fitur 3/4/5/6 + landing)
 
 ---
 
 ## Ringkasan
 
-Enam fitur baru dikerjakan berurutan. **Empat selesai (3, 4, 5, 6)**, dua menunggu
-(Fitur 1 dan 2). Semua yang sudah dikerjakan sudah melewati `npm run typecheck` dan
+Enam fitur baru dikerjakan berurutan. **Lima selesai (1, 3, 4, 5, 6)**, satu menunggu
+(Fitur 2). Semua yang sudah dikerjakan sudah melewati `npm run typecheck` dan
 `npm run build` yang bersih.
 
 | # | Fitur | Status | Catatan |
@@ -18,7 +18,7 @@ Enam fitur baru dikerjakan berurutan. **Empat selesai (3, 4, 5, 6)**, dua menung
 | 6 | Running text "SELAMAT DATANG DI PRODUK KAMI" | **SELESAI** | typecheck + build bersih |
 | 4 | Text animation on scroll di Beranda | **SELESAI** | nested opacity diperbaiki |
 | 5 | Animasi item di bawah hero | **SELESAI** | hover + stagger + ikon |
-| 1 | Toggle siang/malam di `/visualisasi` | **PENDING** | menyentuh 2 file scene 3D |
+| 1 | Toggle siang/malam di `/visualisasi` | **SELESAI** | transisi 0.8s + kamera mundur |
 | 2 | Login role (Admin / User) + registrasi | **PENDING** | paling besar, sentuh backend + DB |
 
 Catatan: urutan pengerjaan yang disepakati adalah 3 → 6 → 4 → 5 → 1 → 2. Fitur 4 dan 5
@@ -259,6 +259,65 @@ Transisi hanya `background-color`, `border-color`, `box-shadow`.
 
 ---
 
+## Fitur 1 - Toggle siang/malam di `/visualisasi`
+
+### Yang ditambahkan
+
+- `frontend/src/components/visualization/timeOfDay.ts` - **baru**. Tipe `TimeOfDay`,
+  preset `GREENHOUSE_DAY/NIGHT` + `HARDWARE_DAY/NIGHT`, `advanceBlend()`,
+  `easeInOut()`, `timeOfDayStorage`, dan `colorize()`.
+- `frontend/src/components/visualization/TimeOfDayToggle.tsx` - **baru**. Segmented
+  control Sun/Moon.
+
+### Yang diubah
+
+- `three/GreenhouseStructure.tsx` - `DayNightCycle` diganti preset + lerp 0.8s.
+  Fog, directional, hemisphere, clear color bertransisi. Soil `#2e2418` → `#1F2937`.
+  Grow light emissive `3.2` → `6.4`. Ditambah `NightStars` 50 titik.
+- `three/GreenhouseScene.tsx` - kamera `[6.4, 4.6, 8.2]` fov 42 → `[8, 6, 8]` fov 45.
+  Target orbit `[0, 1.05, 0]` → `[0, 1, 0]`. Menerima prop `timeOfDay`.
+- `hardware/HardwareScene.tsx` - `HardwareLighting` baru menginterpolasi
+  ambient/hemisphere/key/fill lewat `blendRef` yang sama.
+- `pages/Visualisasi.tsx` - state persistensi + toggle di sebelah "Reset tampilan".
+
+### Catatan arsitektur
+
+- **`colorize()` diletakkan di modul bersama**, bukan di masing-masing scene, karena
+  kedua scene membutuhkannya. Duplikasi akan membuat perbaikan di satu sisi tidak
+  berlaku di sisi lain.
+- **`blendRef` dibuat di luar `<Canvas>`**, di dalam komponen `*Canvas`. `soil`,
+  `growLight`, `NightStars`, dan lighting adalah saudara di dalam satu Canvas, jadi
+  satu ref dipakai bersama. Kalau tiap bagian punya blend sendiri, tanah bisa sudah
+  gelap sementara lampu masih terang.
+- **Nilai blend hanya dibaca saat mount.** Kalau di-reset tiap render, blend terpental
+  ke target di tengah animasi dan transisi tidak pernah selesai.
+- **`advanceBlend()` memakai `delta`, bukan jumlah frame.** Kalau langkah dihitung
+  dari frame count, frame rate rendah membuat transisi ikut melambat.
+- **`Sparkles` drei tidak punya `material.opacity`.** Fade ditulis manual ke
+  `geometry.attributes.opacity`, yang memang ada di tiap partikel.
+- **Preset siang menyalin angka lama persis**, jadi syarat "klik Sun kembali ke
+  setting sekarang" terpenuhi tanpa pendekatan baru.
+
+### Perubahan perilaku yang perlu dicatat
+
+`DayNightCycle` sebelumnya mengikuti **jam lokal perangkat** (siklus siang-malam
+otomatis, commit `e40926a` / F3.3 di `PLANNING.md`). Sekarang scene **hanya mengikuti
+toggle manual** - tidak ada lagi siklus otomatis. Ketentuan F3.3 di `PLANNING.md`
+perlu diupdate kalau perilaku otomatis ini memang mau dipertahankan.
+
+### Verifikasi
+
+```powershell
+cd frontend
+npm run typecheck     # bersih
+npm run build         # ✓ built in 17.74s
+```
+
+Belum diukur: FPS ≥50 di scene dengan 50 bintang tambahan, dan cek overlap visual
+posisi toggle. Tidak ada browser di environment ini.
+
+---
+
 ## Verifikasi yang dipakai
 
 ```powershell
@@ -292,18 +351,42 @@ yang keluar di sisi kanan.
 `motion.div` dengan `whileInView` di `Landing.tsx`, itu bukan sisa pekerjaan lama —
 `whileInView` memang dipakai, hanya pembungkus luarnya yang dibuang karena nested opacity.
 
-**Yang masih perlu keputusan sebelum Feature 1:**
+**Feature 1 sudah selesai** (lihat section di atas). Dua hal yang masih menggantung:
 
 - Section "Tentang Greenhouse" tidak ada di `Landing.tsx`. Requirement Fitur 4
   menyebut heading "Tentang" harus teranimasi. Tambah section baru, atau perlakukan
   CTA sebagai penggantinya?
 - Marquee memakai JetBrains Mono **weight 500**, sedangkan brief awal minta 700.
   Alasan: weight 700 butuh subset font tambahan dan menambah bobot bundle. Kalau 500
-  dirasa kurang tegas, glyf `700` sudah ada di package yang terpasang — cukup tambahkan
+  dirasa kurang tegas, glyf `700` sudah ada di package yang terpasang - cukup tambahkan
   import `@fontsource/jetbrains-mono/700.css` di `main.tsx`, tanpa dependency baru.
-
-**Feature 1** menyentuh `GreenhouseScene.tsx` dan `HardwareScene.tsx`. Keduanya punya
-perubahan tone mapping dari pekerjaan sebelumnya yang harus dipertahankan.
 
 **Feature 2** paling besar: backend + database + frontend. Admin seed wajib
 `admin@greenhouse.com` / `admin123` / role `admin`. Data user existing tidak boleh dihapus.
+
+### Temuan penting untuk Feature 2
+
+`SUPABASE_DB_URL` di `backend/.env` **kosong**, jadi backend jalan di mode fallback
+in-memory + `backend/.data/fallback.json`. Pada mode itu `db.findUserByEmail()`
+selalu `null` dan `db.insertUser()` tidak melakukan apa-apa - user hanya bisa login
+lewat `DEMO_USERS` yang hardcoded di `routes/auth.routes.ts`.
+
+Artinya: menghapus akun demo tanpa menambah dukungan user di fallback akan membuat
+login mustahil total. Keputusan yang diambil: **tambah dukungan `users` di fallback**
+(in-memory + `fallback.json`) plus auto-seed admin saat backend start, sehingga login
+dan register jalan tanpa Supabase, dan otomatis pindah ke PostgreSQL kalau
+`SUPABASE_DB_URL` diisi.
+
+Kondisi repo saat Feature 2 mulai:
+
+- Route guard **sudah ada** (`RequireAuth` di `App.tsx`), dan `/dashboard`,
+  `/riwayat`, `/log`, `/visualisasi`, `/pengaturan` sudah terlindungi.
+- `requireRole('admin')` **sudah ada** di `middleware/auth.ts` (nama file bukan
+  `requireAdmin.ts`), sudah dipakai untuk `/control/restart`, `/settings/*`,
+  `/notifications/telegram/test`. Yang belum: `/control/actuator` dan `/control/mode`.
+- Role di codebase adalah `admin` | `operator`, bukan `admin` | `user`. "User biasa"
+  dipetakan ke `operator`, jadi tidak perlu migrasi role.
+- Tidak ada tombol "Bersihkan Log" di UI sekarang, jadi tidak ada yang perlu
+  disembunyikan untuk operator.
+- Tidak ada dependency OAuth. Tombol Google/GitHub/Facebook pakai Option A:
+  tampil dengan brand color, klik → toast "sedang dikembangkan".

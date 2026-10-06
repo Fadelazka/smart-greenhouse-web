@@ -1,8 +1,8 @@
 import { Suspense, useCallback, useMemo, useRef, useState } from 'react';
-import { Canvas, useFrame } from '@react-three/fiber';
-import type { Group } from 'three';
+import { Canvas, useFrame, useThree } from '@react-three/fiber';
+import type { AmbientLight, DirectionalLight, Group, HemisphereLight } from 'three';
 import { ContactShadows, Grid, OrbitControls, SoftShadows, Sparkles } from '@react-three/drei';
-import { ACESFilmicToneMapping, SRGBColorSpace } from 'three';
+import { ACESFilmicToneMapping, Color, SRGBColorSpace } from 'three';
 import {
   HARDWARE_ORBIT_TARGET,
   HARDWARE_PARTS,
@@ -28,6 +28,15 @@ import { useHardwareStatus, type HardwareVerdict } from './useHardwareStatus';
 import { StudioEnvironment } from './StudioEnvironment';
 import { PostEffects } from './PostEffects';
 import { FpsMeter, useFpsFlag } from '../three/FpsMeter';
+import {
+  HARDWARE_DAY,
+  HARDWARE_NIGHT,
+  advanceBlend,
+  colorize,
+  easeInOut,
+  type BlendRef,
+  type TimeOfDay,
+} from '../visualization/timeOfDay';
 import { useInViewCallback } from '@/hooks/useInView';
 import { DPR_BY_TIER, ResumeOnActivate, useAdaptiveQuality, type QualityTier } from '../three/sceneQuality';
 import { ComponentDetailPanel } from './ComponentDetailPanel';
@@ -142,12 +151,20 @@ export function HardwareCanvas({
   controlsRef,
   quality = 'tinggi',
   active = true,
+  timeOfDay = 'day',
 }: HardwareCanvasProps & {
   /** Tingkat kualitas dari pengukuran FPS. */
   quality?: QualityTier;
   /** False saat section ini sedang di luar layar. */
   active?: boolean;
+  /** Mode pencahayaan, dibaca dari toggle di halaman Visualisasi. */
+  timeOfDay?: TimeOfDay;
 }) {
+  /*
+    Angka transisi siang-malam, 0 = siang dan 1 = malam. Dibaca satu kali saat
+    mount; di-reset tiap render akan membuat transisi tidak pernah selesai.
+  */
+  const blendRef = useRef(timeOfDay === 'night' ? 1 : 0);
   // Nilai untuk layar LCD. Dibaca langsung dari store supaya teks di LCD
   // berubah mengikuti telemetry tanpa perlu state lift ke parent.
   const telemetry = useSensorStore((s) => s.telemetry);
@@ -204,39 +221,7 @@ export function HardwareCanvas({
         */}
         <StudioEnvironment />
 
-        {/*
-          Pencahayaan empat lapis:
-          - ambient  : sumber dengan intensitas paling rendah, hanya menjaga
-                       tidak ada sisi yang benar-benar hitam.
-          - hemisphere: langit dan tanah, jadi sisi bawah komponen menerima
-                       pantulan hangat dari lantai, bukan gelap total.
-          - directional utama : sumber bayangan, shadow map 2048.
-          - directional fill  : sisi berlawanan supaya sisi gelap tidak
-                       kehilangan bentuk.
-        */}
-        <ambientLight intensity={0.3} />
-        <hemisphereLight args={['#bcd8ff', '#2a1f14', 0.45]} />
-        <directionalLight
-          position={[5, 8, 4]}
-          intensity={1.5}
-          castShadow
-          shadow-mapSize={[1024, 1024]}
-          // Nilai negatif mencegah striping acne pada bidang datar seperti
-          // PCB, yang biasanya muncul kalau bias dibiarkan 0.
-          shadow-bias={-0.0001}
-          shadow-normalBias={0.02}
-          // Area bayangan mengikuti footprint rakitan yang baru (±5.2 x ±4.1).
-          // Nilai lama ±7 masih menutupi rakitan, tapi shadow map 1024 jadi
-          // terbuang untuk area yang tidak pernah terkena bayangan, dan tepi
-          // bayangan muncul kotak di luar batas.
-          shadow-camera-left={-8}
-          shadow-camera-right={8}
-          shadow-camera-top={8}
-          shadow-camera-bottom={-8}
-          shadow-camera-near={0.5}
-          shadow-camera-far={32}
-        />
-        <directionalLight position={[-5, 3, -4]} intensity={0.35} color="#7fa8d8" />
+        <HardwareLighting still={still} timeOfDay={timeOfDay} blendRef={blendRef} />
 
         {/*
           Lantai. Menerima bayangan supaya komponen terasa menempel, bukan
@@ -426,6 +411,137 @@ export function HardwareCanvas({
 }
 
 /**
+ * Pencahayaan empat lapis yang mengikuti mode siang/malam.
+ *
+ * Nilai siang disalin apa adanya dari cahaya yang sebelumnya ada di markup,
+ * jadi mode siang tidak berubah dari tampilan sekarang.
+ *
+ * - ambient    : intensitas paling rendah, hanya menjaga tidak ada sisi yang
+ *                benar-benar hitam.
+ * - hemisphere : langit dan tanah, jadi sisi bawah komponen menerima pantulan
+ *                hangat dari lantai, bukan gelap total.
+ * - directional utama : sumber bayangan, shadow map 1024.
+ * - directional fill  : sisi berlawanan supaya sisi gelap tidak kehilangan
+ *                bentuk.
+ *
+ * Semua nilai diinterpolasi di `useFrame` lewat satu `blendRef` yang sama,
+ * bukan lewat state React, supaya tidak memicu render ulang komponen scene.
+ *
+ * `StudioEnvironment` sengaja tidak disentuh. Environment map itu reflection,
+ * bukan cahaya langsung: intensitasnya turun-temurun, material metal tetap membaca
+ * pantulan dari studio dan tidak berubah jadi matte gelap.
+ */
+function HardwareLighting({
+  still,
+  timeOfDay,
+  blendRef,
+}: {
+  still: boolean;
+  timeOfDay: TimeOfDay;
+  blendRef: BlendRef;
+}) {
+  const ambient = useRef<AmbientLight>(null);
+  const hemi = useRef<HemisphereLight>(null);
+  const key = useRef<DirectionalLight>(null);
+  const fill = useRef<DirectionalLight>(null);
+  const { gl } = useThree();
+
+  const day = useMemo(() => colorize(HARDWARE_DAY), []);
+  const night = useMemo(() => colorize(HARDWARE_NIGHT), []);
+  const scratch = useMemo(() => new Color(), []);
+  const settled = useRef(false);
+
+  const lerp = (from: number, to: number, t: number) => from + (to - from) * t;
+
+  useFrame((_, delta) => {
+    const goal = timeOfDay === 'night' ? 1 : 0;
+    const next = still ? goal : advanceBlend(blendRef.current, timeOfDay, delta);
+
+    if (next === blendRef.current && settled.current) return;
+
+    blendRef.current = next;
+    settled.current = true;
+    const t = easeInOut(next);
+
+    if (ambient.current) {
+      ambient.current.intensity = lerp(
+        HARDWARE_DAY.ambientIntensity,
+        HARDWARE_NIGHT.ambientIntensity,
+        t,
+      );
+    }
+
+    if (hemi.current) {
+      hemi.current.color.lerpColors(day.hemiSky, night.hemiSky, t);
+      hemi.current.groundColor.lerpColors(day.hemiGround, night.hemiGround, t);
+      hemi.current.intensity = lerp(
+        HARDWARE_DAY.hemiIntensity,
+        HARDWARE_NIGHT.hemiIntensity,
+        t,
+      );
+    }
+
+    if (key.current) {
+      key.current.color.lerpColors(day.keyColor, night.keyColor, t);
+      key.current.intensity = lerp(
+        HARDWARE_DAY.keyIntensity,
+        HARDWARE_NIGHT.keyIntensity,
+        t,
+      );
+    }
+
+    if (fill.current) {
+      fill.current.color.lerpColors(day.fillColor, night.fillColor, t);
+      fill.current.intensity = lerp(
+        HARDWARE_DAY.fillIntensity,
+        HARDWARE_NIGHT.fillIntensity,
+        t,
+      );
+    }
+
+    scratch.lerpColors(day.background, night.background, t);
+    gl.setClearColor(scratch);
+  });
+
+  return (
+    <>
+      <ambientLight ref={ambient} intensity={HARDWARE_DAY.ambientIntensity} />
+      <hemisphereLight
+        ref={hemi}
+        args={[HARDWARE_DAY.hemiSky, HARDWARE_DAY.hemiGround, HARDWARE_DAY.hemiIntensity]}
+      />
+      <directionalLight
+        ref={key}
+        position={[5, 8, 4]}
+        intensity={HARDWARE_DAY.keyIntensity}
+        castShadow
+        shadow-mapSize={[1024, 1024]}
+        // Nilai negatif mencegah striping acne pada bidang datar seperti
+        // PCB, yang biasanya muncul kalau bias dibiarkan 0.
+        shadow-bias={-0.0001}
+        shadow-normalBias={0.02}
+        // Area bayangan mengikuti footprint rakitan (±5.2 x ±4.1). Nilai lama
+        // ±7 masih menutupi rakitan, tapi shadow map 1024 jadi terbuang untuk
+        // area yang tidak pernah terkena bayangan, dan tepi bayangan muncul
+        // kotak di luar batas.
+        shadow-camera-left={-8}
+        shadow-camera-right={8}
+        shadow-camera-top={8}
+        shadow-camera-bottom={-8}
+        shadow-camera-near={0.5}
+        shadow-camera-far={32}
+      />
+      <directionalLight
+        ref={fill}
+        position={[-5, 3, -4]}
+        intensity={HARDWARE_DAY.fillIntensity}
+        color={HARDWARE_DAY.fillColor}
+      />
+    </>
+  );
+}
+
+/**
  * Putaran idle untuk seluruh rakitan.
  *
  * `rotation.y` bertambah pelan per frame, dibatasi oleh `still` supaya langsung
@@ -511,7 +627,7 @@ function HardwarePart({
  * `<HardwareSection />` di bawah scene greenhouse tanpa tahu apa pun tentang
  * isi section ini.
  */
-export function HardwareSection({ still }: { still: boolean }) {
+export function HardwareSection({ still, timeOfDay = 'day' }: { still: boolean; timeOfDay?: TimeOfDay }) {
   const [hovered, setHovered] = useState<HardwareComponentId | null>(null);
   const [selected, setSelected] = useState<HardwareComponentId | null>(null);
   const [cursor, setCursor] = useState({ x: 0, y: 0 });
@@ -568,6 +684,7 @@ export function HardwareSection({ still }: { still: boolean }) {
           controlsRef={controlsRef}
           quality={tier}
           active={stageInView}
+          timeOfDay={timeOfDay}
         />
 
         {/*
