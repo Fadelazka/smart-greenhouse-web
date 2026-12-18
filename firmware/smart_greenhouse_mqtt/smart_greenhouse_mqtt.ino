@@ -92,6 +92,12 @@ static const uint16_t MQTT_PORT_VALUE = (uint16_t)MQTT_PORT;
 static const char* MQTT_USER_VALUE = MQTT_USER;
 static const char* MQTT_PASS_VALUE = MQTT_PASS;
 
+// Dideklarasikan di atas agar terbaca oleh auto-prototype Arduino IDE
+struct HealthCheckResult {
+  bool pass;
+  const char* reason;
+};
+
 // =========================
 // PIN & HARDWARE
 // =========================
@@ -446,6 +452,7 @@ void applyControlLogic() {
 
   applyActuators();
 }
+
 // =========================
 // LCD
 // =========================
@@ -516,10 +523,6 @@ void syncTimeIfNeeded() {
 // =========================
 // HEALTH CHECK / SAFE STATE
 // =========================
-struct HealthCheckResult {
-  bool pass;
-  const char* reason;
-};
 
 /**
  * Pemeriksaan kesehatan proyek yang dilaporkan ke web.
@@ -597,7 +600,7 @@ void publishTelemetry() {
     readSensors();
   }
 
-  StaticJsonDocument<768> doc;
+  StaticJsonDocument<1536> doc;
   HealthCheckResult hc = projectHealthCheck();
   if (!hc.pass) enterSafeState();
   else if (g_safeStateActive) {
@@ -660,13 +663,14 @@ void publishTelemetry() {
 
   doc["overrideUntil"] = (unsigned long long)g_overrideUntilMs; // epoch ms (0 jika tidak aktif)
 
-  char payload[768];
+  static char payload[1280];
   size_t n = serializeJson(doc, payload, sizeof(payload));
   bool ok = g_mqtt.publish(TOPIC_TELEMETRY, (const uint8_t*)payload, n, false);
   if (!ok) {
     Serial.println("[MQTT] Publish telemetry failed");
   }
 }
+
 // =========================
 // MQTT HANDLERS
 // =========================
@@ -908,8 +912,6 @@ bool mqttConnect() {
   return true;
 }
 
-
-
 // =========================
 // SETUP / LOOP
 // =========================
@@ -966,7 +968,7 @@ void setup() {
   // MQTT
   g_mqtt.setServer(MQTT_HOST_VALUE, MQTT_PORT_VALUE);
   g_mqtt.setCallback(onMqttMessage);
-  g_mqtt.setBufferSize(1024);
+  g_mqtt.setBufferSize(1536);
   g_mqtt.setKeepAlive(30);
 
   // Baca sensor awal
