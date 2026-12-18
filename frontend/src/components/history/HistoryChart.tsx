@@ -45,7 +45,7 @@ type CompareRow = {
   timeCurrent: string;
   /** Waktu absolut dari periode pembanding pada baris ini. */
   timeCompare: string;
-} & Partial<Record<SensorName | CompareKey, number>>;
+} & Partial<Record<SensorName | CompareKey, number | null>>;
 
 type Props = {
   current: HistoryPeriod | null;
@@ -316,6 +316,7 @@ export function HistoryChart({ current, compare, active, thresholds, loading }: 
               activeDot={{ r: 3.5, strokeWidth: 0 }}
               name={sensor}
               isAnimationActive={false}
+              connectNulls={false}
             />
           ))}
 
@@ -334,6 +335,7 @@ export function HistoryChart({ current, compare, active, thresholds, loading }: 
                 activeDot={{ r: 3, strokeWidth: 0 }}
                 name={compareKey(sensor)}
                 isAnimationActive={false}
+                connectNulls={false}
               />
             ))}
         </ComposedChart>
@@ -389,7 +391,7 @@ function HistoryTooltip({
         {shown.map((sensor) => {
           const meta = SENSOR_META[sensor];
           const value = row?.[sensor];
-          if (value === undefined) return null;
+          if (typeof value !== 'number' || !Number.isFinite(value)) return null;
           return (
             <p key={sensor} className="flex items-center gap-1.5 whitespace-nowrap">
               <span
@@ -416,7 +418,7 @@ function HistoryTooltip({
             {shown.map((sensor) => {
               const meta = SENSOR_META[sensor];
               const valueCompare = row[compareKey(sensor)];
-              if (valueCompare === undefined) return null;
+              if (typeof valueCompare !== 'number' || !Number.isFinite(valueCompare)) return null;
               return (
                 <p key={sensor} className="flex items-center gap-1.5 whitespace-nowrap">
                   <span

@@ -50,11 +50,27 @@ export type ActuatorCommand = {
 export type TelemetryPayload = {
   ts: string;
   deviceId: string;
-  suhu: number;
-  humUdara: number;
-  humTanah: number;
+  suhu: number | null;
+  humUdara: number | null;
+  humTanah: number | null;
   rssi: number;
   mode: DeviceMode;
+  /** Optional diagnostics (backward-compatible). */
+  uptimeSec?: number;
+  freeHeap?: number;
+  minFreeHeap?: number;
+  bootCount?: number;
+  wifiReconnectCount?: number;
+  lastReconnectMs?: number;
+  firmwareVersion?: string;
+  groupId?: string;
+  otaState?: 'VALID' | 'TRIAL_BOOT' | 'ROLLBACK' | 'UPDATING' | 'unknown';
+  trialBootCount?: number;
+  blacklistedVersion?: string | null;
+  healthCheckPass?: boolean | null;
+  healthCheckReason?: string | null;
+  safeStateActive?: boolean | null;
+  sensorError?: { suhu?: boolean; humUdara?: boolean; humTanah?: boolean } | null;
 };
 
 /** Payload status - retained message, dipesan sekali saat boot. */
@@ -63,6 +79,21 @@ export type StatusPayload = {
   status: 'online' | 'offline';
   firmware: string;
   uptime: number;
+  uptimeSec?: number;
+  deviceId?: string;
+  groupId?: string;
+  firmwareVersion?: string;
+  otaState?: 'VALID' | 'TRIAL_BOOT' | 'ROLLBACK' | 'UPDATING' | 'unknown';
+  trialBootCount?: number;
+  blacklistedVersion?: string | null;
+  healthCheckPass?: boolean | null;
+  healthCheckReason?: string | null;
+  safeStateActive?: boolean | null;
+  freeHeap?: number | null;
+  minFreeHeap?: number | null;
+  bootCount?: number | null;
+  wifiReconnectCount?: number | null;
+  lastReconnectMs?: number | null;
 };
 
 /** Payload command - publish backend, subscribe ESP32. */
@@ -100,6 +131,8 @@ export type ActivityType =
   | 'restart'
   | 'alert'
   | 'sensor_error'
+  | 'wifi'
+  | 'ota'
   | 'login';
 
 export type ActivityEntry = {

@@ -144,6 +144,7 @@ export function LiveTrendChart({ buffer, thresholds }: Props) {
               dot={false}
               activeDot={{ r: 3.5, strokeWidth: 0 }}
               isAnimationActive={false}
+              connectNulls={false}
               name={sensor}
             />
           ))}
@@ -181,7 +182,7 @@ function LiveTooltip({
           payload.some((entry) => entry.dataKey === sensor && entry.value !== undefined),
         ).map((sensor) => {
           const value = payload.find((entry) => entry.dataKey === sensor)?.value;
-          if (value === undefined) return null;
+          if (typeof value !== 'number' || !Number.isFinite(value)) return null;
           const meta = SENSOR_META[sensor];
           return (
             <p key={sensor} className="flex items-center gap-1.5 whitespace-nowrap">

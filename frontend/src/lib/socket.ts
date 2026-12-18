@@ -1,6 +1,9 @@
 import { io, type Socket } from 'socket.io-client';
 
-const SOCKET_URL = (import.meta.env.VITE_SOCKET_URL as string | undefined) ?? 'http://localhost:3001';
+/** Produksi mengikuti origin halaman; localhost hanya fallback development. */
+const SOCKET_URL =
+  (import.meta.env.VITE_SOCKET_URL as string | undefined) ??
+  (import.meta.env.PROD ? window.location.origin : 'http://localhost:3001');
 
 let socket: Socket | null = null;
 

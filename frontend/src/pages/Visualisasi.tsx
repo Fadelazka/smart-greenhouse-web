@@ -270,19 +270,19 @@ function Legend({
         <span className="text-white/85">
           <span aria-hidden>🌡️</span> Suhu{' '}
           <strong className="value-tabular text-white">
-            {telemetry?.suhu !== undefined ? `${telemetry.suhu.toFixed(1)}°C` : '—'}
+            {typeof telemetry?.suhu === 'number' ? `${telemetry.suhu.toFixed(1)}°C` : '—'}
           </strong>
         </span>
         <span className="text-white/85">
           <span aria-hidden>💧</span> Tanah{' '}
           <strong className="value-tabular text-white">
-            {telemetry?.humTanah !== undefined ? `${telemetry.humTanah.toFixed(0)}%` : '—'}
+            {typeof telemetry?.humTanah === 'number' ? `${telemetry.humTanah.toFixed(0)}%` : '—'}
           </strong>
         </span>
         <span className="text-white/85">
           <span aria-hidden>🌿</span> Udara{' '}
           <strong className="value-tabular text-white">
-            {telemetry?.humUdara !== undefined ? `${telemetry.humUdara.toFixed(0)}%` : '—'}
+            {typeof telemetry?.humUdara === 'number' ? `${telemetry.humUdara.toFixed(0)}%` : '—'}
           </strong>
         </span>
 

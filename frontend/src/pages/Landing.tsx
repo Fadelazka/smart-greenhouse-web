@@ -577,7 +577,7 @@ export function Landing() {
                   © 2025 Smart IoT Greenhouse. Dibuat untuk keperluan skripsi & pembelajaran.
                 </p>
                 <p className="text-[12px] text-[color:var(--color-fg-subtle)] text-center sm:text-right">
-                  Greenhouse Malam · Design tokens dari PLANNING.md
+                  Smart Greenhouse · dashboard monitoring IoT
                 </p>
               </div>
             </div>

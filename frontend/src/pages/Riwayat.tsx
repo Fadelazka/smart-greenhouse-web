@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
 import { Download, GitCompare, TrendingDown, TrendingUp } from 'lucide-react';
 import { HistoryChart } from '@/components/history/HistoryChart';
+import { DiagnosticsChart } from '@/components/history/DiagnosticsChart';
 import { TimeRangePicker } from '@/components/history/TimeRangePicker';
 import { useSensorStore } from '@/store/sensorStore';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
@@ -46,11 +47,12 @@ function toPeriod(result: Awaited<ReturnType<typeof api.history>>): HistoryPerio
 function averages(points: HistoryPoint[]): Record<SensorName, number | null> {
   const out = {} as Record<SensorName, number | null>;
   for (const sensor of SENSORS) {
-    if (points.length === 0) {
-      out[sensor] = null;
-      continue;
-    }
-    out[sensor] = points.reduce((sum, p) => sum + p[sensor], 0) / points.length;
+    const values = points
+      .map((p) => p[sensor])
+      .filter((v): v is number => typeof v === 'number' && Number.isFinite(v));
+    out[sensor] = values.length === 0
+      ? null
+      : values.reduce((sum, v) => sum + v, 0) / values.length;
   }
   return out;
 }
@@ -170,7 +172,13 @@ export function Riwayat() {
     const result = {} as Record<SensorName, { min: number; max: number; avg: number; delta: number | null }>;
 
     for (const sensor of SENSORS) {
-      const values = points.map((p) => p[sensor]);
+      const values = points
+        .map((p) => p[sensor])
+        .filter((v): v is number => typeof v === 'number' && Number.isFinite(v));
+      if (values.length === 0) {
+        result[sensor] = { min: 0, max: 0, avg: 0, delta: null };
+        continue;
+      }
       const first = values[0];
       const last = values[values.length - 1];
       result[sensor] = {
@@ -200,22 +208,15 @@ export function Riwayat() {
   }, []);
 
   async function downloadCsv() {
-    const token = getToken();
-    if (!token) return;
+    if (!getToken()) {
+      setError('Sesi berakhir. Masuk lagi sebelum mengunduh CSV.');
+      return;
+    }
 
     try {
-      const response = await fetch(api.exportUrl(range), {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-
-      if (!response.ok) {
-        // Server membalas JSON untuk error, bukan CSV. Tampilkan pesan aslinya
-        // supaya "Gagal mengunduh" tidak menutupi penyebab sebenarnya.
-        const body = await response.json().catch(() => null);
-        throw new Error(body?.error ?? `Gagal mengunduh CSV (${response.status})`);
-      }
-
-      const blob = await response.blob();
+      // Endpoint CSV dilindungi requireAuth. `api.downloadCsv` mengirim Bearer token
+      // dan menerjemahkan error JSON backend, jadi tautan biasa tidak lagi gagal 401.
+      const blob = await api.downloadCsv(range);
       const url = URL.createObjectURL(blob);
       const anchor = document.createElement('a');
       anchor.href = url;
@@ -354,6 +355,8 @@ return (
           thresholds={thresholds}
           loading={loading}
         />
+
+        <DiagnosticsChart />
 
         <p className="mt-3 text-[12px] text-[color:var(--color-fg-subtle)]">
           {compareOn && comparePeriod ? (

@@ -28,7 +28,9 @@ import type { BpsMetricId, BpsPayload, BpsResult } from '@/types';
  * browser tidak menyebabkan request ke BPS.
  */
 
-const API_URL = (import.meta.env.VITE_API_URL as string | undefined) ?? 'http://localhost:3001/api';
+const API_URL =
+  (import.meta.env.VITE_API_URL as string | undefined) ??
+  (import.meta.env.PROD ? `${window.location.origin}/api` : 'http://localhost:3001/api');
 const CACHE_KEY = 'greenhouse.bps.v1';
 
 /** Satu jam, sama dengan TTL cache di backend. */

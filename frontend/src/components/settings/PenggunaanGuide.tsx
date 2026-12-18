@@ -92,10 +92,10 @@ const GUIDE: GuideItem[] = [
   {
     icon: RotateCcw,
     title: 'Restart perangkat',
-    summary: 'Menyalakan ulang ESP32 ketika tidak merespons. Data di EEPROM hilang, telemetry terputus sementara.',
+    summary: 'Menyalakan ulang ESP32 ketika tidak merespons. Perangkat reset (RAM bersih) dan telemetry terputus sementara, tetapi konfigurasi di EEPROM/Flash tetap tersimpan.',
     points: [
       'Gunakan hanya setelah mencoba cara lain dan tetap tidak berhasil.',
-      'Telemetry terputus 10-20 detik selama perangkat boot ulang.',
+      'Telemetry terputus 10-20 detik selama perangkat boot ulang. Data konfigurasi di EEPROM/Flash tidak dihapus.',
       'Hanya admin yang bisa me-restart perangkat.',
     ],
   },

@@ -8,20 +8,20 @@ import { SOCKET_EVENTS } from '@/store/sensorStore';
 import { ACTIVITY_META, type ActivityRow, type ActivityType } from '@/types';
 import { PageBackground } from '@/components/layout/PageBackground';
 
-const PAGE_SIZE = 50;
+const PAGE_SIZE = 100;
 /** Batas entri yang disimpan di state supaya timeline tidak tumbuh tanpa henti. */
-const MAX_ENTRIES = 500;
+const MAX_ENTRIES = 2000;
 
 /**
- * Grup filter yang dibuat dari tipe yang benar-benar muncul di log, bukan
- * daftar hardcoded. Kalau belum ada `restart`, chip-nya tidak ditampilkan -
- * lebih baik daripada menampilkan "(0)" untuk event yang belum pernah terjadi.
+ * Filter dikelompokkan per kategori yang dipakai laporan: alert, error sensor,
+ * Wi-Fi, sistem/OTA, dan kontrol. `Semua` adalah filter default.
  */
 const GROUP_ORDER: Array<{ key: string; types: ActivityType[]; label: string }> = [
-  { key: 'alert', types: ['alert', 'sensor_error'], label: 'Alert' },
-  { key: 'actuator', types: ['actuator_on', 'actuator_off'], label: 'Aktuator' },
-  { key: 'config', types: ['threshold_change', 'calibration_change', 'mode_change'], label: 'Konfigurasi' },
-  { key: 'device', types: ['restart'], label: 'Perangkat' },
+  { key: 'alert', types: ['alert'], label: 'Alert' },
+  { key: 'sensor_error', types: ['sensor_error'], label: 'Error Sensor' },
+  { key: 'wifi', types: ['wifi'], label: 'Wi-Fi' },
+  { key: 'ota', types: ['ota', 'restart'], label: 'Sistem & OTA' },
+  { key: 'control', types: ['actuator_on', 'actuator_off', 'mode_change', 'threshold_change', 'calibration_change'], label: 'Kontrol' },
   { key: 'auth', types: ['login'], label: 'Akses' },
 ];
 
@@ -35,6 +35,8 @@ export function Log() {
   const [group, setGroup] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [hasMore, setHasMore] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
 
   // `load` dipakai ulang oleh tombol "Coba Lagi" di empty state, jadi efek awal
   // memanggil fungsi yang sama alih-alih menduplikasi blok fetch-nya.
@@ -43,14 +45,20 @@ export function Log() {
     setLoading(true);
     setError(null);
 
+    const selected = GROUP_ORDER.find((item) => item.key === group);
+
     void api
-      .activity(PAGE_SIZE)
+      .activity(PAGE_SIZE, 0, selected?.types)
       .then((result) => {
-        if (!cancelled) setEntries(result.entries);
+        if (!cancelled) {
+          setEntries(result.entries);
+          setHasMore(result.entries.length === PAGE_SIZE);
+        }
       })
       .catch(() => {
         if (cancelled) return;
         setEntries([]);
+        setHasMore(false);
         setError('Log aktivitas tidak bisa dimuat. Cek koneksi ke server, lalu coba lagi.');
       })
       .finally(() => {
@@ -60,7 +68,25 @@ export function Log() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [group]);
+
+  const loadMore = useCallback(() => {
+    if (loadingMore || !hasMore) return;
+    setLoadingMore(true);
+    const selected = GROUP_ORDER.find((item) => item.key === group);
+    void api
+      .activity(PAGE_SIZE, entries.length, selected?.types)
+      .then((result) => {
+        setEntries((prev) => {
+          const seen = new Set(prev.map((entry) => entry.id));
+          const added = result.entries.filter((entry) => !seen.has(entry.id));
+          return [...prev, ...added].slice(0, MAX_ENTRIES);
+        });
+        setHasMore(result.entries.length === PAGE_SIZE && entries.length < MAX_ENTRIES);
+      })
+      .catch(() => setError('Gagal memuat entri berikutnya. Coba lagi.'))
+      .finally(() => setLoadingMore(false));
+  }, [entries.length, group, hasMore, loadingMore]);
 
   useEffect(load, [load]);
 
@@ -134,6 +160,13 @@ return (
       {!loading && entries.length > 0 && (
         <div className="mb-4 flex flex-col gap-3">
           <div className="flex flex-wrap gap-2">
+            <TimelineFilterChip
+              key="all"
+              active={group === null}
+              count={entries.length}
+              label="Semua"
+              onClick={() => setGroup(null)}
+            />
             {groups.map((item) => (
               <TimelineFilterChip
                 key={item.key}
@@ -205,7 +238,21 @@ return (
           </button>
         </div>
       ) : (
-        <TimelineLog entries={visible} loading={false} />
+        <>
+          <TimelineLog entries={visible} loading={false} />
+          {hasMore && (
+            <div className="mt-4 flex justify-center">
+              <button
+                type="button"
+                onClick={loadMore}
+                disabled={loadingMore}
+                className="rounded-[10px] border border-[color:var(--color-border-strong)] bg-[color:var(--color-bg-deep)] px-4 py-2 text-[13px] transition-colors hover:border-[color:var(--color-canopy)] disabled:opacity-50"
+              >
+                {loadingMore ? 'Memuat...' : 'Muat lebih banyak'}
+              </button>
+            </div>
+          )}
+        </>
       )}
     </div>
     </>

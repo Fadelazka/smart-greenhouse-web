@@ -98,9 +98,15 @@ export async function checkThresholds(
   for (const sensor of sensors) {
     const value = payload[sensor];
     const limit = thresholds[sensor];
-    const { state, severity, side } = evaluate(value, limit.min, limit.max);
-
     const key = `${payload.deviceId}:${sensor}`;
+
+    // Pembacaan invalid/null (error sensor) tidak boleh dianggap 0 dan tidak boleh memicu alert ambang.
+    if (value === null || !Number.isFinite(value)) {
+      lastAlertAt.delete(key);
+      continue;
+    }
+
+    const { state, severity, side } = evaluate(value, limit.min, limit.max);
 
     if (state === 'ok') {
       lastAlertAt.delete(key);
@@ -116,7 +122,7 @@ export async function checkThresholds(
     const label = SENSOR_LABEL[sensor];
     const unit = UNIT[sensor];
     const direction = SIDE_LABEL[side];
-    const message = `${label} ${value.toFixed(1)}${unit} ${direction} (${limit.min}–${limit.max}${unit})`;
+    const message = `${label} ${value.toFixed(1)}${unit} ${direction} (${limit.min}-${limit.max}${unit})`;
 
     const alert: AlertPayload = {
       ts: new Date().toISOString(),
@@ -146,10 +152,6 @@ export async function checkThresholds(
     broadcast(SOCKET_EVENTS.ALERT, alert);
     log.warn(message);
 
-    // Telegram adalah kanal tambahan, bukan jalur utama. Panggilannya tidak
-    // di-await supaya satu pesan yang lambat tidak menunda alert berikutnya, dan
-    // service-nya sendiri sudah menelan semua error jadi tidak ada Promise
-    // yang menggantung tanpa penanganan.
     void sendTelegramAlert(key, severity, [
       `${label}: ${value.toFixed(1)}${unit} ${direction}`,
       `Rentang ideal ${limit.min}${unit} sampai ${limit.max}${unit}`,

@@ -34,6 +34,7 @@ export function Dashboard() {
   const setActuator = useSensorStore((s) => s.actions.setActuator);
   const online = useSensorStore((s) => s.online);
   const mode = useSensorStore((s) => s.mode);
+  const deviceMeta = useSensorStore((s) => s.deviceMeta);
 
   const reducedMotion = useReducedMotion();
   const isAdmin = useAuth().isAdmin;
@@ -90,6 +91,34 @@ export function Dashboard() {
           </span>
         </div>
       </header>
+
+      {/* Metrik stabilitas opsional. Tanpa data dari perangkat, tampilkan tanda
+          dan penjelasan jujur - bukan nol palsu. */}
+      <section
+        aria-label="Metrik stabilitas perangkat"
+        className="glass mb-4 grid gap-x-6 gap-y-2 p-4 sm:grid-cols-2 xl:grid-cols-4"
+      >
+        <StabilityMetric
+          label="Free Heap"
+          value={formatBytes(deviceMeta.freeHeap ?? telemetry?.freeHeap)}
+          note={formatBytes(deviceMeta.minFreeHeap ?? telemetry?.minFreeHeap, 'Min')}
+        />
+        <StabilityMetric
+          label="Uptime perangkat"
+          value={formatDuration(deviceMeta.uptimeSec ?? telemetry?.uptimeSec ?? undefined)}
+          note="Sejak boot terakhir"
+        />
+        <StabilityMetric
+          label="Boot perangkat"
+          value={formatCount(deviceMeta.bootCount ?? telemetry?.bootCount)}
+          note="Total restart tercatat"
+        />
+        <StabilityMetric
+          label="Reconnect Wi-Fi"
+          value={formatCount(deviceMeta.wifiReconnectCount ?? telemetry?.wifiReconnectCount)}
+          note={formatDurationMs(deviceMeta.lastReconnectMs ?? telemetry?.lastReconnectMs)}
+        />
+      </section>
 
       {/*
         Empty state hanya untuk kondisi yang benar-benar belum ada apa-apa:
@@ -205,6 +234,45 @@ export function Dashboard() {
       </div>
     </>
   );
+}
+
+/** Tampilan metrik opsional: tidak pernah mengubah data yang hilang menjadi 0. */
+function StabilityMetric({ label, value, note }: { label: string; value: string; note: string }) {
+  return (
+    <div className="min-w-0 border-b border-[color:var(--color-border)]/60 py-1 last:border-b-0">
+      <p className="text-[11px] uppercase tracking-wide text-[color:var(--color-fg-subtle)]">{label}</p>
+      <p className="value-tabular mt-0.5 text-[15px] text-[color:var(--color-fg)]">{value}</p>
+      <p className="truncate text-[11px] text-[color:var(--color-fg-subtle)]">{note}</p>
+    </div>
+  );
+}
+
+function formatBytes(bytes: number | null | undefined, prefix = ''): string {
+  if (typeof bytes !== 'number' || !Number.isFinite(bytes)) {
+    return prefix ? `${prefix}: —` : '—';
+  }
+  const text = `${(bytes / 1024).toFixed(1)} KB`;
+  return prefix ? `${prefix}: ${text}` : text;
+}
+
+function formatCount(value: number | null | undefined): string {
+  return typeof value === 'number' && Number.isFinite(value) ? String(value) : '—';
+}
+
+function formatDuration(seconds: number | null | undefined): string {
+  if (typeof seconds !== 'number' || !Number.isFinite(seconds) || seconds < 0) return '—';
+  const h = Math.floor(seconds / 3600);
+  const m = Math.floor((seconds % 3600) / 60);
+  if (h > 0) return `${h}j ${m}m`;
+  const s = Math.floor(seconds % 60);
+  return m > 0 ? `${m}m ${s}d` : `${s} detik`;
+}
+
+function formatDurationMs(ms: number | null | undefined): string {
+  if (typeof ms !== 'number' || !Number.isFinite(ms) || ms < 0) {
+    return 'Durasi reconnect belum dilaporkan';
+  }
+  return `Reconnect terakhir ${formatDuration(ms / 1000)}`;
 }
 
 /**

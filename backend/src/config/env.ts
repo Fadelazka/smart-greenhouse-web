@@ -36,12 +36,20 @@ const envSchema = z.object({
     .string()
     .default('true')
     .transform((v) => v !== 'false'),
+  /** Host broker yang dipakai koneksi MQTT backend. Default lokal untuk dev. */
+  MQTT_HOST: z.string().default('localhost'),
   MQTT_PORT: z.coerce.number().int().positive().default(1883),
   MQTT_WS_PORT: z.coerce.number().int().positive().default(9001),
   MQTT_USERNAME: z.string().default(''),
   MQTT_PASSWORD: z.string().default(''),
 
   CORS_ORIGIN: z.string().default('http://localhost:5173'),
+
+  /**
+   * URL manifest firmware untuk fitur opsional "Cek Update Firmware".
+   * Kosong = perangkat/backend tidak mengklaim dukungan OTA.
+   */
+  MANIFEST_URL: z.string().default(''),
 
   ALERT_COOLDOWN_SEC: z.coerce.number().int().min(0).default(300),
 

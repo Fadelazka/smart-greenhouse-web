@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { KeyRound, Power, RotateCcw, Save, TriangleAlert, UserRound } from 'lucide-react';
 import { IntegrationsPanel } from '@/components/settings/IntegrationsPanel';
 import { PenggunaanGuide } from '@/components/settings/PenggunaanGuide';
+import { FirmwareOtaPanel } from '@/components/settings/FirmwareOtaPanel';
 import { api } from '@/lib/api';
 import { useAuth } from '@/hooks/useAuth';
 import { useToast } from '@/components/ui/toast';
@@ -443,7 +444,7 @@ return (
               className="flex flex-wrap items-center gap-3 rounded-[10px] border border-[color:color-mix(in_oklab,var(--color-destructive)_40%,transparent)] bg-[color:color-mix(in_oklab,var(--color-destructive)_10%,transparent)] p-3"
             >
               <p className="flex-1 text-[13px] text-[color:var(--color-fg)]">
-                Yakin restart perangkat? Data di EEPROM hilang, telemetry terputus
+                Yakin restart perangkat? Perangkat akan restart (RAM bersih) dan telemetry terputus sementara. Konfigurasi di EEPROM/Flash tetap tersimpan
                 sementara.
               </p>
               <button
@@ -481,6 +482,8 @@ return (
 
         {isAdmin && <IntegrationsPanel isAdmin={isAdmin} />}
 
+        <FirmwareOtaPanel />
+
         <PenggunaanGuide />
         <section className="glass flex flex-col gap-2 p-5">
           <h2 className="text-[15px] font-medium">Tentang sistem</h2>
@@ -490,7 +493,7 @@ return (
             tetap berjalan walau backend mati.
           </p>
           <p className="text-[12px] text-[color:var(--color-fg-subtle)]">
-            Greenhouse Malam · design tokens dari PLANNING.md bagian 6
+            Smart Greenhouse · monitoring, kontrol, dan log perangkat
           </p>
         </section>
       </div>

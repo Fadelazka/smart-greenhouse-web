@@ -10,10 +10,15 @@ const log = createLogger('logs');
 export const logsRouter = Router();
 
 logsRouter.get('/activity', requireAuth, async (req, res) => {
-  const limit = Math.min(Number(req.query.limit ?? '50'), 200);
+  const limit = Math.min(Math.max(Number(req.query.limit ?? '100'), 1), 500);
   const offset = Math.max(Number(req.query.offset ?? '0'), 0);
+  // Filter dikirim sebagai daftar tipe dipisah koma supaya satu request cukup
+  // untuk kategori (mis. `sensor_error`, `alert`, `wifi`, `ota`).
+  const types = typeof req.query.types === 'string'
+    ? req.query.types.split(',').map((t) => t.trim()).filter(Boolean)
+    : undefined;
 
-  const entries = await db.listActivity(limit, offset);
+  const entries = await db.listActivity(limit, offset, types);
   res.json({ entries, limit, offset });
 });
 

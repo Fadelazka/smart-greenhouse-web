@@ -36,8 +36,8 @@ async function main(): Promise<void> {
 
   await new Promise<void>((resolve) => {
     httpServer.listen(env.MQTT_WS_PORT, () => {
-      log.info(`HTTP status broker di http://localhost:${env.MQTT_WS_PORT}`);
-      log.info(`MQTT over WebSocket siap di ws://localhost:${env.MQTT_WS_PORT}/mqtt`);
+      log.info(`HTTP status broker di port ${env.MQTT_WS_PORT}`);
+      log.info(`MQTT over WebSocket siap di port ${env.MQTT_WS_PORT}/mqtt`);
       resolve();
     });
   });

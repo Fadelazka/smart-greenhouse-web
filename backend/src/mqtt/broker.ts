@@ -86,7 +86,7 @@ async function attachTcp(instance: Aedes): Promise<net.Server> {
     tcpServer!.once('error', reject);
     tcpServer!.listen(env.MQTT_PORT, () => {
       tcpServer!.removeListener('error', reject);
-      log.info(`MQTT TCP siap di mqtt://localhost:${env.MQTT_PORT}`);
+      log.info(`MQTT TCP siap di port ${env.MQTT_PORT}`);
       resolve();
     });
   });

@@ -383,12 +383,17 @@ export function useHardwareStatus(): HardwareVerdict {
         const after = next[id].status;
         if (before === after) continue;
 
+        const isSimulation = !!forced[id];
+        const reason = isSimulation
+          ? `[SIMULASI] ${next[id].reason}`
+          : next[id].reason;
+
         push({
           component: id,
           from: before,
           to: after,
-          reason: next[id].reason,
-          source: forced[id] ? 'simulation' : 'auto',
+          reason,
+          source: isSimulation ? 'simulation' : 'auto',
         });
 
         // Hanya `error` yang naik ke backend. `deviceId` tidak dikirim dari
@@ -398,7 +403,7 @@ export function useHardwareStatus(): HardwareVerdict {
             component: id,
             from: before,
             to: after,
-            reason: next[id].reason,
+            reason,
           });
         }
       }

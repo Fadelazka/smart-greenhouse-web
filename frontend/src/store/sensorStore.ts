@@ -3,7 +3,9 @@ import type {
   ActuatorName,
   ActuatorState,
   Alert,
+  DeviceMeta,
   DeviceMode,
+  DeviceStatus,
   Telemetry,
   Thresholds,
 } from '@/types';
@@ -35,6 +37,8 @@ type SensorState = {
   online: boolean;
   firmware: string;
   uptime: number;
+  /** Diagnostik opsional dari status/telemetry. Kosong bila perangkat tidak mengirim. */
+  deviceMeta: DeviceMeta;
 
   /**
    * Waktu telemetry terakhir tiba di browser (epoch ms), atau null kalau belum
@@ -67,7 +71,7 @@ type SensorState = {
 
   actions: {
     setConnected: (connected: boolean) => void;
-    setStatus: (payload: { status: 'online' | 'offline'; firmware: string; uptime: number }) => void;
+    setStatus: (payload: DeviceStatus) => void;
     pushTelemetry: (payload: Telemetry) => void;
     setThresholds: (thresholds: Thresholds) => void;
     setActuator: (actuator: ActuatorName, state: ActuatorState) => void;
@@ -84,6 +88,7 @@ export const useSensorStore = create<SensorState>((set, get) => ({
   online: false,
   firmware: '0.0.0',
   uptime: 0,
+  deviceMeta: {},
 
   lastSeen: null,
   latencyMs: null,
@@ -101,12 +106,16 @@ export const useSensorStore = create<SensorState>((set, get) => ({
   actions: {
     setConnected: (connected) => set({ connected }),
 
-    setStatus: (payload) =>
-      set({
-        online: payload.status === 'online',
-        firmware: payload.firmware,
-        uptime: payload.uptime,
-      }),
+    setStatus: (payload) => {
+      const { ts: _ts, status, firmware, uptime, ...meta } = payload;
+      void _ts;
+      set((state) => ({
+        online: status === 'online',
+        firmware,
+        uptime,
+        deviceMeta: { ...state.deviceMeta, ...removeUndefined(meta) },
+      }));
+    },
 
     pushTelemetry: (payload) =>
       set((state) => ({
@@ -117,6 +126,7 @@ export const useSensorStore = create<SensorState>((set, get) => ({
         // Penjaga: payload.ts yang rusak atau jam perangkat menyimpang jauh
         // tidak boleh membuat UI menampilkan angka yang tidak masuk akal.
         latencyMs: safeLatency(payload.ts),
+        deviceMeta: { ...state.deviceMeta, ...removeUndefined(telemetryMeta(payload)) },
         buffer: [...state.buffer, payload].slice(-MAX_BUFFER),
       })),
 
@@ -143,6 +153,33 @@ export const useSensorStore = create<SensorState>((set, get) => ({
     },
   },
 }));
+
+/** Buang field undefined supaya nilai terakhir tidak tertimpa status yang lebih muda. */
+function removeUndefined<T extends object>(value: T): Partial<T> {
+  return Object.fromEntries(
+    Object.entries(value).filter(([, v]) => v !== undefined),
+  ) as Partial<T>;
+}
+
+/** Diagnostik opsional yang ikut dikirim ESP32 pada payload telemetry. */
+function telemetryMeta(payload: Telemetry): DeviceMeta {
+  return {
+    uptimeSec: payload.uptimeSec,
+    freeHeap: payload.freeHeap,
+    minFreeHeap: payload.minFreeHeap,
+    bootCount: payload.bootCount,
+    wifiReconnectCount: payload.wifiReconnectCount,
+    lastReconnectMs: payload.lastReconnectMs,
+    firmwareVersion: payload.firmwareVersion,
+    groupId: payload.groupId,
+    otaState: payload.otaState,
+    trialBootCount: payload.trialBootCount,
+    blacklistedVersion: payload.blacklistedVersion,
+    healthCheckPass: payload.healthCheckPass,
+    healthCheckReason: payload.healthCheckReason,
+    safeStateActive: payload.safeStateActive,
+  };
+}
 
 /** Nilai sensor saat ini, atau null kalau belum ada data. */
 export function selectReading(telemetry: Telemetry | null, sensor: 'suhu' | 'humUdara' | 'humTanah'): number | null {

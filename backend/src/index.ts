@@ -31,15 +31,12 @@ app.use(
       // Permitir request tanpa Origin (curl, Postman, health check).
       if (!origin) return callback(null, true);
 
-      const allowed = [
-        ...env.corsOrigins,
-        'http://localhost:5173',
-        'http://127.0.0.1:5173',
-      ];
+      // Production memakai CORS_ORIGIN dari environment (bisa comma-separated).
+      // Development sudah mendapat default localhost dari env.ts, jadi tidak
+      // perlu daftar hardcode yang ikut terbawa ke server online.
+      if (env.corsOrigins.includes(origin)) return callback(null, true);
 
-      if (allowed.includes(origin)) return callback(null, true);
-
-      log.warn(`CORS ditolak untuk origin: ${origin} | allowed: ${allowed.join(', ')}`);
+      log.warn(`CORS ditolak untuk origin: ${origin} | allowed: ${env.corsOrigins.join(', ')}`);
       return callback(new Error('Origin tidak diizinkan oleh CORS'));
     },
     credentials: true,
@@ -104,7 +101,7 @@ setupSocket(httpServer);
 void startMqttBroker(httpServer);
 
 httpServer.listen(env.PORT, () => {
-  log.info(`HTTP + Socket.io siap di http://localhost:${env.PORT}`);
+  log.info(`HTTP + Socket.io siap di port ${env.PORT}`);
   connectMqttClient();
 });
 

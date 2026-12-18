@@ -33,12 +33,9 @@ export function useSocket(): void {
 
     const onTelemetry = (payload: Telemetry) => actions.pushTelemetry(payload);
 
-    const onStatus = (payload: DeviceStatus) =>
-      actions.setStatus({
-        status: payload.status,
-        firmware: payload.firmware,
-        uptime: payload.uptime,
-      });
+    // Teruskan seluruh payload status: field OTA/stabilitas bersifat opsional,
+    // jadi firmware lama tetap diterima dan panel hanya menampilkan `—`.
+    const onStatus = (payload: DeviceStatus) => actions.setStatus(payload);
 
     const onAlert = (payload: Alert) => actions.pushAlert(payload);
 

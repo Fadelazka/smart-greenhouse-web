@@ -659,8 +659,9 @@ export function HardwareSection({ still, timeOfDay = 'day' }: { still: boolean; 
       <header className="mb-4">
         <h2 className="text-[20px] font-semibold text-foreground">Perangkat Keras ESP32</h2>
         <p className="mt-1 max-w-3xl text-[13px] leading-relaxed text-muted-foreground">
-          Lima komponen dan 13 kabel sesuai diagram Wokwi. Semua model dibuat dari bentuk dasar
-          three.js, tanpa file model eksternal. Klik komponen untuk melihat fungsi dan daftar pinnya.
+          {Object.keys(HARDWARE_PARTS).length} komponen dirender (termasuk komponen simulasi/tambahan
+          untuk visualisasi) dengan {HARDWARE_WIRES.length} kabel koneksi. Model dibuat dari bentuk
+          dasar three.js, tanpa file model eksternal. Klik komponen untuk melihat fungsi dan daftar pinnya.
         </p>
       </header>
 

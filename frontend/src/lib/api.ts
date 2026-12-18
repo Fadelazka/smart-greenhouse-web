@@ -15,7 +15,14 @@ import type {
   WeatherResult,
 } from '@/types';
 
-const API_URL = (import.meta.env.VITE_API_URL as string | undefined) ?? 'http://localhost:3001/api';
+/**
+ * Alamat API. Saat di-build untuk produksi dan VITE_API_URL tidak diisi,
+ * frontend memakai origin yang sama dengan halaman (reverse proxy). Fallback
+ * localhost hanya dipakai saat development supaya `npm run dev` tetap jalan.
+ */
+const API_URL =
+  (import.meta.env.VITE_API_URL as string | undefined) ??
+  (import.meta.env.PROD ? `${window.location.origin}/api` : 'http://localhost:3001/api');
 const TOKEN_KEY = 'auth-token';
 /** Kunci lama sebelum penamaan diseragamkan. Masih dimigrasikan, tidak dibuang. */
 const LEGACY_TOKEN_KEY = 'greenhouse.token';
@@ -151,7 +158,11 @@ export const api = {
 
   latest: () => request<Record<string, number | string>>('/sensors/latest'),
 
-  activity: (limit = 50) => request<{ entries: ActivityRow[] }>(`/logs/activity?limit=${limit}`),
+  activity: (limit = 100, offset = 0, types?: string[]) => {
+    const params = new URLSearchParams({ limit: String(limit), offset: String(offset) });
+    if (types?.length) params.set('types', types.join(','));
+    return request<{ entries: ActivityRow[] }>(`/logs/activity?${params.toString()}`);
+  },
 
   /**
    * Catat perubahan status komponen hardware ke activity log yang sama dengan
@@ -204,6 +215,25 @@ export const api = {
     }),
 
   exportUrl: (range: HistoryRange) => `${API_URL}/sensors/export.csv?range=${range}`,
+
+  /**
+   * Unduh CSV dari route yang dilindungi autentikasi.
+   *
+   * `<a href>` biasa tidak bisa mengirim header `Authorization`, jadi unduhan
+   * melalui fetch dengan token yang sama seperti request API lain. Error
+   * dictionary dari backend dibaca supaya pesan aslinya tidak tertutup.
+   */
+  downloadCsv: async (range: HistoryRange): Promise<Blob> => {
+    const token = getToken();
+    const response = await fetch(`${API_URL}/sensors/export.csv?range=${range}`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    });
+    if (!response.ok) {
+      const body = (await response.json().catch(() => null)) as { error?: string } | null;
+      throw new ApiError(body?.error ?? `Gagal mengunduh CSV (${response.status})`, response.status);
+    }
+    return response.blob();
+  },
 
   /**
    * Cuaca di-proxy backend, bukan dipanggil langsung ke OpenWeatherMap.

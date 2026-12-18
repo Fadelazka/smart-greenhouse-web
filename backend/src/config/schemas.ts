@@ -21,14 +21,36 @@ const calibrationSchema = z.object({
   humTanah: z.coerce.number().finite().min(-20).max(20),
 });
 
+const nullableNumberInRange = (key: keyof typeof SENSOR_RANGE, label: string) =>
+  z.union([numberInRange(key, label), z.null()]);
+
 export const telemetrySchema = z.object({
   ts: z.string().min(1, 'ts wajib diisi'),
   deviceId: z.string().min(1).max(64),
-  suhu: numberInRange('suhu', 'suhu'),
-  humUdara: numberInRange('humUdara', 'humUdara'),
-  humTanah: numberInRange('humTanah', 'humTanah'),
+  suhu: nullableNumberInRange('suhu', 'suhu'),
+  humUdara: nullableNumberInRange('humUdara', 'humUdara'),
+  humTanah: nullableNumberInRange('humTanah', 'humTanah'),
   rssi: numberInRange('rssi', 'rssi'),
   mode: z.enum(['auto', 'manual']).catch('auto'),
+  uptimeSec: z.coerce.number().finite().min(0).optional(),
+  freeHeap: z.coerce.number().finite().min(0).optional(),
+  minFreeHeap: z.coerce.number().finite().min(0).optional(),
+  bootCount: z.coerce.number().int().min(0).optional(),
+  wifiReconnectCount: z.coerce.number().int().min(0).optional(),
+  lastReconnectMs: z.coerce.number().finite().min(0).optional(),
+  firmwareVersion: z.string().max(64).optional(),
+  groupId: z.string().max(64).optional(),
+  otaState: z.enum(['VALID', 'TRIAL_BOOT', 'ROLLBACK', 'UPDATING', 'unknown']).optional(),
+  trialBootCount: z.coerce.number().int().min(0).optional(),
+  blacklistedVersion: z.string().max(64).nullable().optional(),
+  healthCheckPass: z.boolean().nullable().optional(),
+  healthCheckReason: z.string().max(200).nullable().optional(),
+  safeStateActive: z.boolean().nullable().optional(),
+  sensorError: z.object({
+    suhu: z.boolean().optional(),
+    humUdara: z.boolean().optional(),
+    humTanah: z.boolean().optional(),
+  }).nullable().optional(),
 });
 
 export const statusSchema = z.object({
@@ -36,6 +58,21 @@ export const statusSchema = z.object({
   status: z.enum(['online', 'offline']).catch('offline'),
   firmware: z.string().max(32).catch('0.0.0'),
   uptime: z.coerce.number().finite().min(0).catch(0),
+  uptimeSec: z.coerce.number().finite().min(0).optional(),
+  deviceId: z.string().max(64).optional(),
+  groupId: z.string().max(64).optional(),
+  firmwareVersion: z.string().max(64).optional(),
+  otaState: z.enum(['VALID', 'TRIAL_BOOT', 'ROLLBACK', 'UPDATING', 'unknown']).optional(),
+  trialBootCount: z.coerce.number().int().min(0).optional(),
+  blacklistedVersion: z.string().max(64).nullable().optional(),
+  healthCheckPass: z.boolean().nullable().optional(),
+  healthCheckReason: z.string().max(200).nullable().optional(),
+  safeStateActive: z.boolean().nullable().optional(),
+  freeHeap: z.coerce.number().finite().min(0).nullable().optional(),
+  minFreeHeap: z.coerce.number().finite().min(0).nullable().optional(),
+  bootCount: z.coerce.number().int().min(0).nullable().optional(),
+  wifiReconnectCount: z.coerce.number().int().min(0).nullable().optional(),
+  lastReconnectMs: z.coerce.number().finite().min(0).nullable().optional(),
 });
 
 export const cmdSchema = z.object({

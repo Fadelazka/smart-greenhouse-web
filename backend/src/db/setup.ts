@@ -40,12 +40,18 @@ const SQL_STATEMENTS = [
      id uuid NOT NULL,
      device_id text NOT NULL,
      time timestamptz NOT NULL,
-     suhu numeric(5,2) NOT NULL,
-     hum_udara numeric(5,2) NOT NULL,
-     hum_tanah numeric(5,2) NOT NULL,
+     suhu numeric(5,2),
+     hum_udara numeric(5,2),
+     hum_tanah numeric(5,2),
      rssi integer NOT NULL,
      mode text NOT NULL DEFAULT 'auto'
    )`,
+
+  // Backward compatibility: database lama punya kolom NOT NULL. Pembacaan invalid
+  // kini disimpan sebagai NULL, jadi constraint lama harus dilepas.
+  `ALTER TABLE sensor_readings ALTER COLUMN suhu DROP NOT NULL`,
+  `ALTER TABLE sensor_readings ALTER COLUMN hum_udara DROP NOT NULL`,
+  `ALTER TABLE sensor_readings ALTER COLUMN hum_tanah DROP NOT NULL`,
 
   `CREATE INDEX IF NOT EXISTS sensor_readings_device_time_idx
      ON sensor_readings (device_id, time DESC)`,

@@ -7,6 +7,8 @@ import {
   Power,
   RotateCcw,
   SlidersHorizontal,
+  Wifi,
+  Wrench,
   type LucideIcon,
 } from 'lucide-react';
 import { ACTIVITY_META, type ActivityRow, type ActivityType } from '@/types';
@@ -23,6 +25,8 @@ const ICONS: Record<string, LucideIcon> = {
   restart: RotateCcw,
   alert: AlertTriangle,
   sensor_error: AlertTriangle,
+  wifi: Wifi,
+  ota: Wrench,
   login: LogIn,
 };
 

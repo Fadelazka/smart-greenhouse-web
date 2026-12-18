@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { desc, eq } from 'drizzle-orm';
+import { desc, eq, inArray } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import pg from 'pg';
 import { env } from '../config/env.js';
@@ -19,9 +19,9 @@ export type ReadingRow = {
   id: string;
   deviceId: string;
   time: Date;
-  suhu: string;
-  humUdara: string;
-  humTanah: string;
+  suhu: string | null;
+  humUdara: string | null;
+  humTanah: string | null;
   rssi: number;
   mode: string;
 };
@@ -177,9 +177,9 @@ class Database {
   async insertReading(row: {
     deviceId: string;
     time: Date;
-    suhu: number;
-    humUdara: number;
-    humTanah: number;
+    suhu: number | null;
+    humUdara: number | null;
+    humTanah: number | null;
     rssi: number;
     mode: string;
   }): Promise<void> {
@@ -188,9 +188,9 @@ class Database {
         id: crypto.randomUUID(),
         deviceId: row.deviceId,
         time: row.time,
-        suhu: String(row.suhu),
-        humUdara: String(row.humUdara),
-        humTanah: String(row.humTanah),
+        suhu: row.suhu === null ? null as any : String(row.suhu),
+        humUdara: row.humUdara === null ? null as any : String(row.humUdara),
+        humTanah: row.humTanah === null ? null as any : String(row.humTanah),
         rssi: row.rssi,
         mode: row.mode,
       });
@@ -204,9 +204,9 @@ class Database {
     await this.orm.insert(schema.sensorReadings).values({
       deviceId: row.deviceId,
       time: row.time,
-      suhu: String(row.suhu),
-      humUdara: String(row.humUdara),
-      humTanah: String(row.humTanah),
+      suhu: row.suhu === null ? null : String(row.suhu),
+      humUdara: row.humUdara === null ? null : String(row.humUdara),
+      humTanah: row.humTanah === null ? null : String(row.humTanah),
       rssi: row.rssi,
       mode: row.mode,
     });
@@ -217,19 +217,22 @@ class Database {
     from: Date,
     to: Date,
     bucketSeconds: number,
-  ): Promise<Array<{ time: Date; suhu: number; humUdara: number; humTanah: number; samples: number }>> {
+  ): Promise<Array<{ time: Date; suhu: number | null; humUdara: number | null; humTanah: number | null; samples: number }>> {
     if (this.usingFallback) {
       const bucketMs = bucketSeconds * 1000;
-      const buckets = new Map<number, { suhu: number; humUdara: number; humTanah: number; n: number }>();
+      const buckets = new Map<number, { suhu: number; humUdara: number; humTanah: number; nSuhu: number; nHumUdara: number; nHumTanah: number; n: number }>();
 
       for (const row of fallbackState.sensorReadings) {
         const t = new Date(row.time).getTime();
         if (t < from.getTime() || t > to.getTime()) continue;
         const key = Math.floor(t / bucketMs) * bucketMs;
-        const acc = buckets.get(key) ?? { suhu: 0, humUdara: 0, humTanah: 0, n: 0 };
-        acc.suhu += Number(row.suhu);
-        acc.humUdara += Number(row.humUdara);
-        acc.humTanah += Number(row.humTanah);
+        const acc = buckets.get(key) ?? { suhu: 0, humUdara: 0, humTanah: 0, nSuhu: 0, nHumUdara: 0, nHumTanah: 0, n: 0 };
+        const s = row.suhu === null ? null : Number(row.suhu);
+        const ha = row.humUdara === null ? null : Number(row.humUdara);
+        const ht = row.humTanah === null ? null : Number(row.humTanah);
+        if (s !== null && Number.isFinite(s)) { acc.suhu += s; acc.nSuhu += 1; }
+        if (ha !== null && Number.isFinite(ha)) { acc.humUdara += ha; acc.nHumUdara += 1; }
+        if (ht !== null && Number.isFinite(ht)) { acc.humTanah += ht; acc.nHumTanah += 1; }
         acc.n += 1;
         buckets.set(key, acc);
       }
@@ -238,9 +241,9 @@ class Database {
         .sort((a, b) => a[0] - b[0])
         .map(([time, acc]) => ({
           time: new Date(time),
-          suhu: acc.suhu / acc.n,
-          humUdara: acc.humUdara / acc.n,
-          humTanah: acc.humTanah / acc.n,
+          suhu: acc.nSuhu > 0 ? acc.suhu / acc.nSuhu : null,
+          humUdara: acc.nHumUdara > 0 ? acc.humUdara / acc.nHumUdara : null,
+          humTanah: acc.nHumTanah > 0 ? acc.humTanah / acc.nHumTanah : null,
           samples: acc.n,
         }));
     }
@@ -267,18 +270,18 @@ class Database {
 
     return result.rows.map((r) => ({
       time: new Date(r.bucket),
-      suhu: Number(r.suhu),
-      humUdara: Number(r.hum_udara),
-      humTanah: Number(r.hum_tanah),
+      suhu: r.suhu === null ? null : Number(r.suhu),
+      humUdara: r.hum_udara === null ? null : Number(r.hum_udara),
+      humTanah: r.hum_tanah === null ? null : Number(r.hum_tanah),
       samples: Number(r.samples),
     }));
   }
 
   async latestReading(deviceId: string): Promise<{
     time: Date;
-    suhu: number;
-    humUdara: number;
-    humTanah: number;
+    suhu: number | null;
+    humUdara: number | null;
+    humTanah: number | null;
     rssi: number;
     mode: string;
   } | null> {
@@ -289,9 +292,9 @@ class Database {
       if (!row) return null;
       return {
         time: new Date(row.time),
-        suhu: Number(row.suhu),
-        humUdara: Number(row.humUdara),
-        humTanah: Number(row.humTanah),
+        suhu: row.suhu === null ? null : Number(row.suhu),
+        humUdara: row.humUdara === null ? null : Number(row.humUdara),
+        humTanah: row.humTanah === null ? null : Number(row.humTanah),
         rssi: row.rssi,
         mode: row.mode,
       };
@@ -308,9 +311,9 @@ class Database {
     if (!row) return null;
     return {
       time: row.time,
-      suhu: Number(row.suhu),
-      humUdara: Number(row.humUdara),
-      humTanah: Number(row.humTanah),
+      suhu: row.suhu === null ? null : Number(row.suhu),
+      humUdara: row.humUdara === null ? null : Number(row.humUdara),
+      humTanah: row.humTanah === null ? null : Number(row.humTanah),
       rssi: row.rssi,
       mode: row.mode,
     };
@@ -469,9 +472,11 @@ class Database {
   async listActivity(
     limit = 50,
     offset = 0,
+    types?: string[],
   ): Promise<Array<{ id: string; time: Date; type: string; actor: string; message: string }>> {
     if (this.usingFallback) {
       return [...fallbackState.activityLogs]
+        .filter((a) => !types?.length || types.includes(a.type))
         .sort((a, b) => new Date(b.time).getTime() - new Date(a.time).getTime())
         .slice(offset, offset + limit)
         .map((a) => ({
@@ -483,12 +488,20 @@ class Database {
         }));
     }
 
-    const rows = await this.orm
-      .select()
-      .from(schema.activityLogs)
-      .orderBy(desc(schema.activityLogs.time))
-      .limit(limit)
-      .offset(offset);
+    const rows = types?.length
+      ? await this.orm
+          .select()
+          .from(schema.activityLogs)
+          .where(inArray(schema.activityLogs.type, types))
+          .orderBy(desc(schema.activityLogs.time))
+          .limit(limit)
+          .offset(offset)
+      : await this.orm
+          .select()
+          .from(schema.activityLogs)
+          .orderBy(desc(schema.activityLogs.time))
+          .limit(limit)
+          .offset(offset);
 
     return rows.map((a) => ({
       id: a.id,

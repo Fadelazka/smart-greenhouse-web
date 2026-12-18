@@ -57,7 +57,8 @@ export function ConnectionCard() {
     return () => clearInterval(timer);
   }, [lastSeen]);
 
-  const rssi = buffer.at(-1)?.rssi ?? null;
+  const latest = useSensorStore((state) => state.telemetry);
+  const rssi = typeof latest?.rssi === 'number' ? latest.rssi : (buffer.at(-1)?.rssi ?? null);
   const animated = useCountUp(rssi ?? 0, 600, 0);
 
   const index = rssi === null ? LEVELS.length - 1 : levelIndex(rssi);

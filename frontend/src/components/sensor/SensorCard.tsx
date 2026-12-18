@@ -39,10 +39,13 @@ export function SensorCard({ sensor, value, buffer, threshold }: Props) {
   const animated = useCountUp(value ?? 0, 600, meta.decimals);
   const display = value === null ? null : animated;
 
-  const state = value !== null && threshold ? sensorState(value, threshold) : 'ok';
-  const style = STATE_STYLE[state];
+  const state = value !== null && threshold ? sensorState(value, threshold) : null;
+  const style = state ? STATE_STYLE[state] : STATE_STYLE.ok;
 
-  const sparkData = buffer.slice(-40).map((t) => ({ v: t[sensor] }));
+  const sparkData = buffer
+    .slice(-40)
+    .map((t) => ({ v: t[sensor] }))
+    .filter((p): p is { v: number } => typeof p.v === 'number' && Number.isFinite(p.v));
 
   return (
     <motion.article
@@ -61,9 +64,9 @@ export function SensorCard({ sensor, value, buffer, threshold }: Props) {
               style.text,
             )}
           >
-            {display === null ? '--' : display.toFixed(meta.decimals)}
+            {display === null ? '—' : display.toFixed(meta.decimals)}
             <span className="ml-1 text-[18px] font-normal text-[color:var(--color-fg-muted)]">
-              {meta.unit}
+              {display === null ? '' : meta.unit}
             </span>
           </p>
         </div>
@@ -113,8 +116,7 @@ export function SensorCard({ sensor, value, buffer, threshold }: Props) {
       </div>
 
       <div className="mt-3 flex items-center justify-between text-[12px]">
-        <span className={cn('inline-flex items-center gap-1.5', style.label)}>
-          {/* Warna tidak pernah jadi satu-satunya penanda status - selalu ada ikon + teks */}
+        <span className={cn('inline-flex items-center gap-1.5', state ? style.label : 'text-[color:var(--color-fg-subtle)]')}>
           <span
             aria-hidden="true"
             className="size-1.5 rounded-full"
@@ -124,10 +126,12 @@ export function SensorCard({ sensor, value, buffer, threshold }: Props) {
                   ? 'var(--color-success)'
                   : state === 'warning'
                     ? 'var(--color-warning)'
-                    : 'var(--color-destructive)',
+                    : state === 'critical'
+                      ? 'var(--color-destructive)'
+                      : 'var(--color-fg-subtle)',
             }}
           />
-          {SENSOR_STATE_LABEL[state]}
+          {state ? SENSOR_STATE_LABEL[state] : 'Error sensor / belum ada data'}
         </span>
         {threshold && (
           <Tooltip>
