@@ -1,4 +1,4 @@
-import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { useEffect, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import type { LucideIcon } from 'lucide-react';
@@ -7,7 +7,6 @@ import {
   Cpu,
   History,
   LayoutDashboard,
-  LogOut,
   ScrollText,
   Settings2,
   Wifi,
@@ -251,9 +250,8 @@ const IMMERSIVE_ROUTES = new Set<string>();
 const FULL_BLEED_ROUTES = new Set<string>(['/visualisasi']);
 
 export function AppShell({ children }: { children: React.ReactNode }) {
-  const navigate = useNavigate();
   const location = useLocation();
-  const { name: userName, email: userEmail, role: userRole, isAdmin, logout } = useAuth();
+  const { name: userName, isAdmin } = useAuth();
 
   const online = useSensorStore((s) => s.online);
   const connected = useSensorStore((s) => s.connected);
@@ -281,18 +279,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
    */
   const showLabels = desktop ? !collapsed : true;
 
-  /*
-    Dua menu dipisah: drawer navigasi (mobile) dan dropdown user.
-
-    Sebelumnya keduanya memakai satu state `menuOpen` dan satu `menuRef`, jadi
-    menekan avatar di mobile sekaligus membuka drawer dan dropdown, dan
-    `menuRef` terakhir yang menempel (dropdown) membuat klik di luar sidebar
-    tidak menutup drawer.
-  */
+  /* Drawer navigasi (mobile). */
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const [userMenuOpen, setUserMenuOpen] = useState(false);
   const drawerRef = useRef<HTMLElement | null>(null);
-  const userMenuRef = useRef<HTMLDivElement | null>(null);
 
   /**
    * Rute yang memakai seluruh layar tanpa navigasi apa pun.
@@ -304,19 +293,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const fullBleed = FULL_BLEED_ROUTES.has(location.pathname);
 
   useEffect(() => {
-    if (!drawerOpen && !userMenuOpen) return;
+    if (!drawerOpen) return;
     const onDown = (e: MouseEvent) => {
       const target = e.target as Node;
-      if (userMenuOpen && userMenuRef.current && !userMenuRef.current.contains(target)) {
-        setUserMenuOpen(false);
-      }
       if (drawerOpen && drawerRef.current && !drawerRef.current.contains(target)) {
         setDrawerOpen(false);
       }
     };
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
-      setUserMenuOpen(false);
       setDrawerOpen(false);
     };
     document.addEventListener('mousedown', onDown);
@@ -325,7 +310,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       document.removeEventListener('mousedown', onDown);
       document.removeEventListener('keydown', onKey);
     };
-  }, [drawerOpen, userMenuOpen]);
+  }, [drawerOpen]);
 
   /* Drawer mobile harus menutup sendiri begitu layar jadi lebar. */
   useEffect(() => {
@@ -685,14 +670,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     Lebar yang sama dengan menu penting supaya kolom ikon di
                     rail terlihat lurus dari header sampai footer.
                   */}
-                  {/*
-                    Keluar di footer, bukan di dropdown bar atas. Bar atas
-                    disibukkan kendali sesaat (cuaca, suara, status) dan
-                    bisa diisi banyak hal tanpa terlihat, sedangkan akhir
-                    sesi adalah aksi yang harus bisa ditemukan tanpa membuka
-                    menu. Arahkan ke `/` (landing), bukan ke halaman lain:
-                    setelah keluar tidak ada alasan tinggal di dashboard.
-                  */}
                   {showLabels ? (
                     <div className="mt-auto flex flex-col gap-2">
                       <div className="rounded-[14px] border border-white/15 bg-white/12 p-3 text-[12px]">
@@ -708,18 +685,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                         Up {formatUptime(uptime)}
                       </p>
                       </div>
-
-                      <button
-                        type="button"
-                        onClick={() => {
-                          logout();
-                          navigate('/');
-                        }}
-                        className="flex w-full items-center justify-center gap-2 rounded-[10px] border border-white/15 bg-white/12 px-3 py-2 text-[13px] font-medium text-white transition-colors hover:bg-white/20"
-                      >
-                        <LogOut className="size-4" aria-hidden="true" />
-                        Keluar
-                      </button>
                     </div>
                   ) : (
                     <div className="mt-auto flex flex-col items-center gap-2">
@@ -739,18 +704,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                         </span>
                       </TooltipContent>
                     </Tooltip>
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        logout();
-                        navigate('/');
-                      }}
-                      aria-label="Keluar dari akun"
-                      className="grid size-11 place-items-center rounded-xl bg-white/10 text-white/90 transition-colors hover:bg-white/20"
-                    >
-                      <LogOut className="size-4" aria-hidden="true" />
-                    </button>
                     </div>
                   )}
                 </div>
@@ -809,7 +762,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
                 <span className="hidden lg:block" aria-hidden="true" />
 
-                {/* Kendali: cuaca, suara, status perangkat, menu pengguna */}
+                {/* Kendali: cuaca, suara, status perangkat */}
                 <div className="pointer-events-auto ml-auto flex items-center gap-3 rounded-2xl border border-[color:var(--color-border)] bg-[color:var(--color-surface-soft)]/85 px-3 py-1.5 shadow-sm backdrop-blur-xl">
                   <div className="hidden sm:block">
                     <WeatherOverlay />
@@ -830,55 +783,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     </span>
                   </Badge>
 
-                  {/* User menu */}
-                  <div ref={userMenuRef} className="relative">
-                    <button
-                      type="button"
-                      onClick={() => setUserMenuOpen((v) => !v)}
-                      aria-expanded={userMenuOpen}
-                      aria-haspopup="menu"
-                      className="flex items-center gap-2 rounded-[10px] px-2 py-1.5 text-left transition-colors hover:bg-[color:var(--color-surface-raised)]"
-                    >
-                      <span className="grid size-7 place-items-center rounded-full bg-[color:var(--color-surface-raised)] text-[12px] font-semibold uppercase">
-                        {userName?.[0] ?? '?'}
-                      </span>
-                      <span className="hidden text-[13px] sm:block">{userName ?? 'Pengguna'}</span>
-                    </button>
-
-                    {userMenuOpen && (
-                      <div
-                        role="menu"
-                        className="glass-strong absolute right-0 mt-2 w-52 overflow-hidden p-1.5"
-                      >
-                        <div className="px-2.5 py-2">
-                          <p className="text-[13px] font-medium">{userName}</p>
-                          <p className="truncate text-[12px] text-[color:var(--color-fg-subtle)]">
-                            {userEmail}
-                          </p>
-                          <p
-                            className={`
-                              mt-1 inline-block rounded-full px-2 py-0.5 text-[11px] font-semibold uppercase
-                              ${isAdmin ? 'text-[color:var(--color-canopy-deep)]' : 'text-[color:var(--color-fg-subtle)]'}
-                            `}
-                          >
-                            {isAdmin ? 'Admin' : userRole ?? 'User'}
-                          </p>
-                        </div>
-                        <button
-                          type="button"
-                          role="menuitem"
-                          onClick={() => {
-                            logout();
-                            setUserMenuOpen(false);
-                            navigate('/');
-                          }}
-                          className="w-full rounded-lg px-2.5 py-2 text-left text-[13px] text-[color:var(--color-destructive)] transition-colors hover:bg-[color:var(--color-surface)]"
-                        >
-                          Keluar
-                        </button>
-                      </div>
-                    )}
-                  </div>
                 </div>
               </div>
             )}

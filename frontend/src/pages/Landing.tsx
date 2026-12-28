@@ -17,7 +17,6 @@ import {
 import { BpsStatsSection } from '@/components/bps/BpsStatsSection';
 import { RootIndicator } from '@/components/landing/RootIndicator';
 import { CtaSprout } from '@/components/landing/CtaSprout';
-import { useAuthStore } from '@/store/authStore';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 
 const LINKS = [
@@ -99,7 +98,6 @@ const FOOTER_LINKS = [
 export function Landing() {
   const heroRef = useRef<HTMLElement | null>(null);
   const reducedMotion = useReducedMotion();
-  const token = useAuthStore((s) => s.token);
 
   useEffect(() => {
     if (reducedMotion) return;
@@ -203,10 +201,10 @@ export function Landing() {
             {/* CTA Buttons */}
             <motion.div {...enter(STAGGER * 3)} className="mt-10 flex flex-col sm:flex-row items-center justify-center gap-4">
               <Link
-                to={token ? '/dashboard' : '/login'}
+                to="/dashboard"
                 className="ripple-host group inline-flex items-center gap-2 rounded-[12px] bg-[color:var(--color-canopy)] px-8 py-4 text-[16px] font-semibold text-[color:var(--color-bg-deep)] transition-all hover:bg-[color:var(--color-canopy-deep)] hover:shadow-[0_12px_40px_-12px_var(--color-canopy)] cursor-pointer"
               >
-                {token ? 'Buka dashboard' : 'Masuk ke dashboard'}
+                Buka dashboard
                 <ArrowRight
                   className="size-5 transition-transform duration-200 group-hover:translate-x-1"
                   aria-hidden="true"
@@ -457,10 +455,10 @@ export function Landing() {
                     sangat muda - kontras di bawah ambang baca.
                   */}
                   <Link
-                    to={token ? '/dashboard' : '/login'}
+                    to="/dashboard"
                     className="ripple-host group inline-flex items-center gap-2 rounded-[12px] bg-[color:var(--color-canopy)] px-8 py-4 text-[16px] font-semibold text-white transition-all hover:bg-[color:var(--color-canopy-deep)] hover:shadow-[0_12px_40px_-12px_rgba(20,52,42,0.5)] cursor-pointer"
                   >
-                    {token ? 'Masuk ke Dashboard' : 'Mulai Sekarang'}
+                    Buka Dashboard
                     <ArrowRight
                       className="size-5 transition-transform duration-200 group-hover:translate-x-1"
                       aria-hidden="true"

@@ -6,7 +6,7 @@ import { DiagnosticsChart } from '@/components/history/DiagnosticsChart';
 import { TimeRangePicker } from '@/components/history/TimeRangePicker';
 import { useSensorStore } from '@/store/sensorStore';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
-import { api, getToken } from '@/lib/api';
+import { api } from '@/lib/api';
 import { PageBackground } from '@/components/layout/PageBackground';
 import {
   SENSOR_META,
@@ -208,14 +208,8 @@ export function Riwayat() {
   }, []);
 
   async function downloadCsv() {
-    if (!getToken()) {
-      setError('Sesi berakhir. Masuk lagi sebelum mengunduh CSV.');
-      return;
-    }
-
     try {
-      // Endpoint CSV dilindungi requireAuth. `api.downloadCsv` mengirim Bearer token
-      // dan menerjemahkan error JSON backend, jadi tautan biasa tidak lagi gagal 401.
+      // Login dinonaktifkan; `api.downloadCsv` menerjemahkan error JSON backend.
       const blob = await api.downloadCsv(range);
       const url = URL.createObjectURL(blob);
       const anchor = document.createElement('a');

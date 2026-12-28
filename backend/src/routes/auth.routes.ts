@@ -227,28 +227,15 @@ authRouter.post(
 );
 
 /**
- * Profil user dari token yang sedang dipakai.
- *
- * Endpoint ini dipakai frontend untuk memulihkan sesi setelah reload: token
- * disimpan di localStorage, jadi begitu halaman dimuat ulang kita perlu tahu
- * apakah token itu masih valid, nama siapa yang dipakai, dan role-nya apa
- * (role menentukan kontrol mana yang tampil).
- *
- * Token diverifikasi sungguhan, bukan sekadar "ada header Bearer atau tidak" -
- * kalau tidak, token sampah seperti "Bearer ngawur" ikut dianggap sah.
- * Profil selalu disegarkan dari database supaya perubahan nama atau role
- * langsung tercermin tanpa perlu login ulang.
+ * Profil user untuk sesi saat ini.
+ * Login disabled: always return the resolved system/local user from requireAuth.
  */
 authRouter.get('/me', requireAuth, async (req, res) => {
   const authUser = req.auth!.user;
-
   const dbUser = await db.findUserByEmail(authUser.email);
-  if (!dbUser) {
-    // Akun sudah dihapus sementara token-nya masih hidup. Menolak di sini
-    // memaksa frontend logout, karena memang tidak ada lagi yang bisa diakses.
-    res.status(401).json({ error: 'Akun tidak ditemukan. Silakan login kembali.' });
+  if (dbUser) {
+    res.json({ user: toPublicUser(dbUser) satisfies PublicUser });
     return;
   }
-
-  res.json({ user: toPublicUser(dbUser) satisfies PublicUser });
+  res.json({ user: authUser satisfies PublicUser });
 });

@@ -23,48 +23,6 @@ import type {
 const API_URL =
   (import.meta.env.VITE_API_URL as string | undefined) ??
   (import.meta.env.PROD ? `${window.location.origin}/api` : 'http://localhost:3001/api');
-const TOKEN_KEY = 'auth-token';
-/** Kunci lama sebelum penamaan diseragamkan. Masih dimigrasikan, tidak dibuang. */
-const LEGACY_TOKEN_KEY = 'greenhouse.token';
-
-/**
- * Satu kali pindah kunci token saat modul dimuat.
- *
- * Tanpa ini, token yang tersimpan dari build lama jadi yatim: `getToken()`
- * membaca kunci baru dan menemukan null, lalu user yang sebenarnya masih login
- * diarahkan ke /login tanpa tahu alasannya. Pemindahan dilakukan di sini,
- * bukan di `getToken()`, supaya fungsi baca tetap murni membaca.
- */
-function migrateTokenKey(): void {
-  try {
-    const legacy = localStorage.getItem(LEGACY_TOKEN_KEY);
-    if (legacy && !localStorage.getItem(TOKEN_KEY)) {
-      localStorage.setItem(TOKEN_KEY, legacy);
-    }
-    localStorage.removeItem(LEGACY_TOKEN_KEY);
-  } catch {
-    /* storage tidak tersedia (mis. mode privat) - abaikan */
-  }
-}
-
-migrateTokenKey();
-
-export function getToken(): string | null {
-  try {
-    return localStorage.getItem(TOKEN_KEY);
-  } catch {
-    return null;
-  }
-}
-
-export function setToken(token: string | null): void {
-  try {
-    if (token) localStorage.setItem(TOKEN_KEY, token);
-    else localStorage.removeItem(TOKEN_KEY);
-  } catch {
-    /* storage tidak tersedia (mis. mode privat) - abaikan */
-  }
-}
 
 export class ApiError extends Error {
   constructor(
@@ -77,13 +35,10 @@ export class ApiError extends Error {
 }
 
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const token = getToken();
-
   const response = await fetch(`${API_URL}${path}`, {
     ...init,
     headers: {
       'Content-Type': 'application/json',
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
       ...init.headers,
     },
   });
@@ -217,17 +172,10 @@ export const api = {
   exportUrl: (range: HistoryRange) => `${API_URL}/sensors/export.csv?range=${range}`,
 
   /**
-   * Unduh CSV dari route yang dilindungi autentikasi.
-   *
-   * `<a href>` biasa tidak bisa mengirim header `Authorization`, jadi unduhan
-   * melalui fetch dengan token yang sama seperti request API lain. Error
-   * dictionary dari backend dibaca supaya pesan aslinya tidak tertutup.
+   * Unduh CSV. Login dinonaktifkan, jadi unduhan langsung tanpa token.
    */
   downloadCsv: async (range: HistoryRange): Promise<Blob> => {
-    const token = getToken();
-    const response = await fetch(`${API_URL}/sensors/export.csv?range=${range}`, {
-      headers: token ? { Authorization: `Bearer ${token}` } : {},
-    });
+    const response = await fetch(`${API_URL}/sensors/export.csv?range=${range}`);
     if (!response.ok) {
       const body = (await response.json().catch(() => null)) as { error?: string } | null;
       throw new ApiError(body?.error ?? `Gagal mengunduh CSV (${response.status})`, response.status);

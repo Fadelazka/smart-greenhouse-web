@@ -1,6 +1,7 @@
 import jwt from 'jsonwebtoken';
 import type { NextFunction, Request, Response } from 'express';
 import { env } from '../config/env.js';
+import { db } from '../db/client.js';
 import type { PublicUser, UserRole } from '../types/mqtt.js';
 
 export type AuthContext = {
@@ -14,6 +15,41 @@ declare global {
       auth?: AuthContext;
     }
   }
+}
+
+/**
+ * Identity used when no JWT is supplied. Matches the seeded admin email so
+ * DB-backed installs resolve a real user row (valid uuid for user relations),
+ * while in-memory/dev fallback keeps working without a database. No credentials
+ * are embedded here.
+ */
+const DEFAULT_SYSTEM_USER: PublicUser = {
+  id: '00000000-0000-4000-8000-000000000001',
+  email: 'admin@greenhouse.com',
+  name: 'Admin Greenhouse',
+  role: 'admin',
+};
+
+let cachedSystemUser: PublicUser | null = null;
+
+async function resolveSystemUser(): Promise<PublicUser> {
+  if (cachedSystemUser) return cachedSystemUser;
+  try {
+    const dbUser = await db.findUserByEmail(DEFAULT_SYSTEM_USER.email);
+    if (dbUser) {
+      cachedSystemUser = {
+        id: dbUser.id,
+        email: dbUser.email,
+        name: dbUser.name,
+        role: dbUser.role === 'admin' ? 'admin' : 'operator',
+      };
+      return cachedSystemUser;
+    }
+  } catch {
+    // DB may be unavailable (in-memory/dev fallback). Use local default.
+  }
+  cachedSystemUser = DEFAULT_SYSTEM_USER;
+  return cachedSystemUser;
 }
 
 export function signToken(user: PublicUser): string {
@@ -39,23 +75,16 @@ export function verifyToken(token: string): PublicUser | null {
   }
 }
 
-/** Wajib JWT valid. Endpoint kontrol aktuator memakai ini. */
-export function requireAuth(req: Request, res: Response, next: NextFunction): void {
+/**
+ * Auth is intentionally open for local/dashboard access.
+ * If a valid JWT is provided we use it; otherwise we attach a safe default
+ * system user so existing routes/controllers keep working without login.
+ */
+export async function requireAuth(req: Request, _res: Response, next: NextFunction): Promise<void> {
   const header = req.headers.authorization;
   const token = header?.startsWith('Bearer ') ? header.slice(7) : undefined;
-
-  if (!token) {
-    res.status(401).json({ error: 'Token tidak ditemukan. Silakan login.' });
-    return;
-  }
-
-  const user = verifyToken(token);
-  if (!user) {
-    res.status(401).json({ error: 'Token tidak valid atau sudah kedaluwarsa.' });
-    return;
-  }
-
-  req.auth = { user };
+  const user = token ? verifyToken(token) : null;
+  req.auth = { user: user ?? (await resolveSystemUser()) };
   next();
 }
 

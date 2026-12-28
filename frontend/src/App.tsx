@@ -1,4 +1,4 @@
-import { BrowserRouter, Route, Routes } from 'react-router-dom';
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { Suspense, lazy } from 'react';
 import { AlertBanner } from '@/components/alert/AlertBanner';
 import { ToastProvider } from '@/components/ui/toast';
@@ -8,15 +8,10 @@ import { OnboardingProvider } from '@/components/onboarding/OnboardingTour';
 import { AuthProvider } from '@/hooks/useAuth';
 import { ProtectedRoute } from '@/components/auth/ProtectedRoute';
 import { Landing } from '@/pages/Landing';
-import { Login } from '@/pages/Login';
-import { Register } from '@/pages/Register';
-import { ForgotPassword } from '@/pages/ForgotPassword';
-import { ResetPassword } from '@/pages/ResetPassword';
 import { Dashboard } from '@/pages/Dashboard';
 import { Riwayat } from '@/pages/Riwayat';
 import { Log } from '@/pages/Log';
 import { Pengaturan } from '@/pages/Pengaturan';
-import { useAuthStore } from '@/store/authStore';
 import { useSocket } from '@/hooks/useSocket';
 
 /**
@@ -32,8 +27,7 @@ const Visualisasi = lazy(() => import('@/pages/Visualisasi'));
  * Placeholder selagi chunk 3D diunduh.
  *
  * Rerangka, bukan teks saja: chunk three.js berukuran besar, jadi beberapa
- * detik kosong tanpa bentuk apa pun terbaca seperti halaman rusak. Hal yang
- * sama berlaku untuk skeleton autentikasi di `ProtectedRoute`.
+ * detik kosong tanpa bentuk apa pun terbaca seperti halaman rusak.
  */
 function RouteFallback() {
   return (
@@ -64,7 +58,6 @@ function NotFound() {
 
 export function App() {
   useSocket();
-  const status = useAuthStore((s) => s.status);
 
   return (
     <BrowserRouter>
@@ -77,28 +70,20 @@ export function App() {
       <TooltipProvider>
       <ToastProvider>
         {/*
-          AuthProvider memulihkan sesi dari token tersimpan (satu-satunya
-          tempat hydrate dipanggil), dan OnboardingProvider hanya diaktifkan
-          setelah status `authenticated` - sebelum itu user belum punya
-          dashboard untuk dijelaskan.
+          Login dinonaktifkan: seluruh rute langsung tersedia, dan rute auth lama
+          diarahkan ke /dashboard agar tautan lama tetap berfungsi.
         */}
         <AuthProvider>
-        <OnboardingProvider enabled={status === 'authenticated'}>
+        <OnboardingProvider enabled>
         <AlertBanner />
         <Routes>
-          {/*
-            Rute publik: yang boleh dibuka tanpa sesi. `/reset-password/:token`
-            menerima token mentah di URL; validitasnya baru dicek saat form
-            dikirim (lihat halaman ResetPassword).
-          */}
           <Route path="/" element={<Landing />} />
-          <Route path="/login" element={<Login />} />
-          <Route path="/register" element={<Register />} />
-          <Route path="/forgot-password" element={<ForgotPassword />} />
-          <Route path="/reset-password/:token" element={<ResetPassword />} />
+          <Route path="/login" element={<Navigate to="/dashboard" replace />} />
+          <Route path="/register" element={<Navigate to="/dashboard" replace />} />
+          <Route path="/forgot-password" element={<Navigate to="/dashboard" replace />} />
+          <Route path="/reset-password/:token" element={<Navigate to="/dashboard" replace />} />
 
-          {/* Rute terlindungi: wajib login, dibungkus ProtectedRoute yang
-              memutuskan berdasarkan status sesi, bukan keberadaan token. */}
+          {/* Rute dashboard: langsung tersedia tanpa pengecekan token. */}
           <Route
             path="/dashboard"
             element={

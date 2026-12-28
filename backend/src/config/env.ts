@@ -23,6 +23,7 @@ const envSchema = z.object({
    */
   APP_URL: z.string().default('http://localhost:5173'),
 
+  // Optional: login is disabled for direct dashboard access. Kept for backward compatibility with legacy tokens.
   JWT_SECRET: z.string().min(16, 'JWT_SECRET minimal 16 karakter').default('dev-only-secret-change-me-please'),
 
   /**
@@ -102,10 +103,7 @@ const raw = parsed.data;
 
 const isProduction = raw.NODE_ENV === 'production';
 
-if (isProduction && raw.JWT_SECRET === 'dev-only-secret-change-me-please') {
-  console.error('JWT_SECRET wajib diganti pada mode production.');
-  process.exit(1);
-}
+// JWT_SECRET is optional now (login disabled). Do not block production startup when unset/default.
 
 const hasDatabase = raw.SUPABASE_DB_URL.length > 0;
 
