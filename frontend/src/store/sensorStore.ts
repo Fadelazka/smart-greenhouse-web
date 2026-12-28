@@ -111,8 +111,9 @@ export const useSensorStore = create<SensorState>((set, get) => ({
       void _ts;
       set((state) => ({
         online: status === 'online',
-        firmware,
-        uptime,
+        lastSeen: status === 'online' ? Date.now() : state.lastSeen,
+        firmware: firmware || state.firmware,
+        uptime: typeof uptime === 'number' ? uptime : state.uptime,
         deviceMeta: { ...state.deviceMeta, ...removeUndefined(meta) },
       }));
     },
@@ -143,11 +144,18 @@ export const useSensorStore = create<SensorState>((set, get) => ({
     clearAlert: () => set({ lastAlert: null }),
 
     checkLiveness: () => {
-      const { lastSeen, online } = get();
+      const { lastSeen, online, deviceMeta } = get();
       if (lastSeen === null || !online) return;
+      // Jendela offline tetap 10 detik untuk interval normal; bila perangkat melaporkan
+      // interval > 4 detik (mis. 10 detik), perpanjang proporsional agar tidak kedip.
+      const reportedInterval = deviceMeta.reportIntervalSec;
+      const timeoutMs =
+        typeof reportedInterval === 'number' && reportedInterval > 4
+          ? Math.max(OFFLINE_AFTER_MS, reportedInterval * 2_500)
+          : OFFLINE_AFTER_MS;
       // Pakai lastSeen (jam browser), bukan telemetry.ts (jam perangkat):
       // kalau jam ESP32 meleset, deteksi offline ikut meleset.
-      if (Date.now() - lastSeen > OFFLINE_AFTER_MS) {
+      if (Date.now() - lastSeen > timeoutMs) {
         set({ online: false });
       }
     },
@@ -173,6 +181,13 @@ function telemetryMeta(payload: Telemetry): DeviceMeta {
     firmwareVersion: payload.firmwareVersion,
     groupId: payload.groupId,
     otaState: payload.otaState,
+    rssi: payload.rssi,
+    wifiSsid: payload.wifiSsid ?? undefined,
+    ip: payload.ip ?? undefined,
+    fwVersion: payload.fwVersion,
+    lastGoodVersion: payload.lastGoodVersion,
+    reportIntervalSec: payload.reportIntervalSec,
+    board: payload.board,
     trialBootCount: payload.trialBootCount,
     blacklistedVersion: payload.blacklistedVersion,
     healthCheckPass: payload.healthCheckPass,

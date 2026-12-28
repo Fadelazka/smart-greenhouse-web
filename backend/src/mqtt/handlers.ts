@@ -6,6 +6,7 @@ import { broadcast } from '../realtime/socket.js';
 import { SOCKET_EVENTS, TOPICS, type TelemetryPayload } from '../types/mqtt.js';
 import { createLogger } from '../utils/logger.js';
 import { checkThresholds } from '../services/alert.service.js';
+import { recordStatusMeta, recordTelemetryMeta } from '../services/deviceStatus.service.js';
 import { DEVICE_ID } from '../types/mqtt.js';
 
 const log = createLogger('mqtt:handlers');
@@ -26,16 +27,21 @@ export function getMqttClient(): MqttClient | null {
   return client;
 }
 
-export function publishCmd(topic: string, payload: unknown): void {
-  if (!client) {
-    log.warn('client MQTT belum siap, payload tidak terkirim');
-    return;
-  }
-  client.publish(topic, JSON.stringify(payload), { qos: 1 });
+export function isMqttConnected(): boolean {
+  return Boolean(client?.connected);
 }
 
-export function publishCmdToDevice(payload: Record<string, unknown>): void {
-  publishCmd(TOPICS.CMD, payload);
+export function publishCmd(topic: string, payload: unknown): boolean {
+  if (!client) {
+    log.warn('client MQTT belum siap, payload tidak terkirim');
+    return false;
+  }
+  client.publish(topic, JSON.stringify(payload), { qos: 1 });
+  return true;
+}
+
+export function publishCmdToDevice(payload: Record<string, unknown>): boolean {
+  return publishCmd(TOPICS.CMD, payload);
 }
 
 export function publishConfigToDevice(thresholds: unknown, calibration: unknown): void {
@@ -106,6 +112,9 @@ function handleTelemetry(raw: Buffer): void {
   if (payload.healthCheckPass !== undefined) latestDeviceMeta.healthCheckPass = payload.healthCheckPass;
   if (payload.safeStateActive !== undefined) latestDeviceMeta.safeStateActive = payload.safeStateActive;
   if (payload.sensorError !== undefined) latestDeviceMeta.sensorError = payload.sensorError;
+  if (payload.blacklistedVersion !== undefined) latestDeviceMeta.blacklistedVersion = payload.blacklistedVersion;
+
+  recordTelemetryMeta(payload);
 
   // Simpan hanya nilai valid; nilai null tetap diteruskan ke frontend sebagai error sensor.
   const invalid: string[] = [];
@@ -153,6 +162,7 @@ export type DeviceMeta = {
   otaState?: string;
   healthCheckPass?: boolean | null;
   safeStateActive?: boolean | null;
+  blacklistedVersion?: string | null;
   sensorError?: unknown;
 };
 export const latestDeviceMeta: DeviceMeta = {};
@@ -178,6 +188,10 @@ function handleStatus(raw: Buffer): void {
   if (status.healthCheckPass !== undefined) latestDeviceMeta.healthCheckPass = status.healthCheckPass;
   if (status.safeStateActive !== undefined) latestDeviceMeta.safeStateActive = status.safeStateActive;
   if (status.uptime !== undefined) latestDeviceMeta.uptimeSec = status.uptime;
+  if (status.rssi !== undefined && status.rssi !== null) latestDeviceMeta.rssi = status.rssi;
+  if (status.blacklistedVersion !== undefined) latestDeviceMeta.blacklistedVersion = status.blacklistedVersion;
+
+  recordStatusMeta(status);
 
   // Catat transisi konektivitas sekali saja. Durasi memakai lastReconnectMs
   // dari perangkat bila dikirim, jika tidak pakai selisih waktu server.

@@ -3,6 +3,7 @@ import { Power, RotateCcw, Save, UserRound } from 'lucide-react';
 import { IntegrationsPanel } from '@/components/settings/IntegrationsPanel';
 import { PenggunaanGuide } from '@/components/settings/PenggunaanGuide';
 import { FirmwareOtaPanel } from '@/components/settings/FirmwareOtaPanel';
+import { DeviceNetworkSettings } from '@/components/settings/DeviceNetworkSettings';
 import { api } from '@/lib/api';
 import { useAuth } from '@/hooks/useAuth';
 import { SENSOR_META, type Calibration, type SensorName, type Thresholds } from '@/types';
@@ -373,6 +374,8 @@ return (
         </section>
           </>
         )}
+
+        <DeviceNetworkSettings />
 
         {isAdmin && <IntegrationsPanel isAdmin={isAdmin} />}
 

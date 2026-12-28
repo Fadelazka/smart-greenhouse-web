@@ -4,8 +4,10 @@ import type {
   Calibration,
   ActivityRow,
   DeviceMode,
+  DeviceStatusInfo,
   HardwareComponentId,
   HardwareStatus,
+  HealthResponse,
   HistoryRange,
   HistoryResponse,
   PublicUser,
@@ -20,9 +22,58 @@ import type {
  * frontend memakai origin yang sama dengan halaman (reverse proxy). Fallback
  * localhost hanya dipakai saat development supaya `npm run dev` tetap jalan.
  */
-const API_URL =
-  (import.meta.env.VITE_API_URL as string | undefined) ??
-  (import.meta.env.PROD ? `${window.location.origin}/api` : 'http://localhost:3001/api');
+export const API_BASE_URL_STORAGE_KEY = 'greenhouse.apiBaseUrl';
+
+/** URL default dari env VITE_API_URL, same-origin (produksi), atau localhost dev. */
+export function getDefaultApiBaseUrl(): string {
+  const configured = (import.meta.env.VITE_API_URL as string | undefined)?.trim();
+  return normalizeApiBaseUrl(
+    configured || (import.meta.env.PROD ? `${window.location.origin}/api` : 'http://localhost:3001/api'),
+  );
+}
+
+/**
+ * Normalisasi input pengguna: tambahkan http:// bila belum ada skema, hapus slash
+ * di akhir, dan tambahkan `/api` bila yang diisi baru origin tanpa path.
+ */
+export function normalizeApiBaseUrl(raw: string): string {
+  let value = raw.trim();
+  if (!value) return value;
+  if (!/^https?:\/\//i.test(value)) value = `http://${value}`;
+  value = value.replace(/\/+$/, '');
+  try {
+    const parsed = new URL(value);
+    if (!parsed.pathname || parsed.pathname === '/') return `${value}/api`;
+    return value;
+  } catch {
+    return `${value}/api`;
+  }
+}
+
+/** Override URL dari localStorage (string kosong / tidak tersedia -> null). */
+export function getApiBaseUrlOverride(): string | null {
+  try {
+    const stored = localStorage.getItem(API_BASE_URL_STORAGE_KEY);
+    return stored && stored.trim() ? stored : null;
+  } catch {
+    return null;
+  }
+}
+
+export function getApiBaseUrl(): string {
+  const override = getApiBaseUrlOverride();
+  return override ? normalizeApiBaseUrl(override) : getDefaultApiBaseUrl();
+}
+
+export function setApiBaseUrlOverride(url: string | null): string {
+  try {
+    if (url && url.trim()) localStorage.setItem(API_BASE_URL_STORAGE_KEY, url.trim());
+    else localStorage.removeItem(API_BASE_URL_STORAGE_KEY);
+  } catch {
+    // localStorage bisa saja diblokir browser; override tetap berlaku selama sesi tidak tersedia.
+  }
+  return getApiBaseUrl();
+}
 
 export class ApiError extends Error {
   constructor(
@@ -34,11 +85,17 @@ export class ApiError extends Error {
   }
 }
 
-async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const response = await fetch(`${API_URL}${path}`, {
+async function request<T>(
+  path: string,
+  init: RequestInit = {},
+  options?: { baseUrl?: string },
+): Promise<T> {
+  const base = (options?.baseUrl ? normalizeApiBaseUrl(options.baseUrl) : getApiBaseUrl()).replace(/\/+$/, '');
+  const hasBody = init.body !== undefined && init.body !== null;
+  const response = await fetch(`${base}${path}`, {
     ...init,
     headers: {
-      'Content-Type': 'application/json',
+      ...(hasBody ? { 'Content-Type': 'application/json' } : {}),
       ...init.headers,
     },
   });
@@ -169,13 +226,13 @@ export const api = {
       body: JSON.stringify({ calibration }),
     }),
 
-  exportUrl: (range: HistoryRange) => `${API_URL}/sensors/export.csv?range=${range}`,
+  exportUrl: (range: HistoryRange) => `${getApiBaseUrl()}/sensors/export.csv?range=${range}`,
 
   /**
    * Unduh CSV. Login dinonaktifkan, jadi unduhan langsung tanpa token.
    */
   downloadCsv: async (range: HistoryRange): Promise<Blob> => {
-    const response = await fetch(`${API_URL}/sensors/export.csv?range=${range}`);
+    const response = await fetch(`${getApiBaseUrl()}/sensors/export.csv?range=${range}`);
     if (!response.ok) {
       const body = (await response.json().catch(() => null)) as { error?: string } | null;
       throw new ApiError(body?.error ?? `Gagal mengunduh CSV (${response.status})`, response.status);
@@ -212,4 +269,31 @@ export const api = {
     request<{ ok: boolean; message: string }>('/notifications/telegram/test', {
       method: 'POST',
     }),
+
+  /** Cek kesehatan server + database + MQTT. Opsional memakai baseUrl kandidat sebelum disimpan. */
+  health: (baseUrl?: string) =>
+    request<HealthResponse>('/health', { method: 'GET' }, baseUrl ? { baseUrl } : undefined),
+
+  deviceStatus: () => request<DeviceStatusInfo>('/device/status'),
+
+  setDeviceInterval: (intervalSec: 3 | 5 | 10) =>
+    request<{ ok: boolean; message: string; intervalSec: number }>('/device/interval', {
+      method: 'POST',
+      body: JSON.stringify({ intervalSec }),
+    }),
+
+  checkDeviceOta: () =>
+    request<{ ok: boolean; message: string }>('/device/ota/check', {
+      method: 'POST',
+      body: JSON.stringify({}),
+    }),
+
+  enableWifiSetupMode: () =>
+    request<{ ok: boolean; message: string; apSsid?: string; deviceOnline?: boolean }>(
+      '/device/wifi/setup-mode',
+      {
+        method: 'POST',
+        body: JSON.stringify({}),
+      },
+    ),
 };

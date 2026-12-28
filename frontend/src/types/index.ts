@@ -20,6 +20,18 @@ export type Thresholds = Record<SensorName, ThresholdValue>;
 
 export type Calibration = Record<SensorName, number>;
 
+export type OtaState =
+  | 'VALID'
+  | 'TRIAL'
+  | 'TRIAL_BOOT'
+  | 'ROLLBACK'
+  | 'CHECKING'
+  | 'DOWNLOADING'
+  | 'UPDATING'
+  | 'unknown';
+
+export type DeviceBoard = 'esp32' | 'esp8266';
+
 export type UserRole = 'admin' | 'operator';
 
 export type PublicUser = {
@@ -46,7 +58,13 @@ export type Telemetry = {
   lastReconnectMs?: number;
   firmwareVersion?: string;
   groupId?: string;
-  otaState?: 'VALID' | 'TRIAL_BOOT' | 'ROLLBACK' | 'UPDATING' | 'unknown';
+  otaState?: OtaState;
+  wifiSsid?: string | null;
+  ip?: string | null;
+  fwVersion?: string;
+  lastGoodVersion?: string | null;
+  reportIntervalSec?: number;
+  board?: DeviceBoard;
   trialBootCount?: number;
   blacklistedVersion?: string | null;
   healthCheckPass?: boolean | null;
@@ -65,7 +83,14 @@ export type DeviceStatus = {
   deviceId?: string;
   groupId?: string;
   firmwareVersion?: string;
-  otaState?: 'VALID' | 'TRIAL_BOOT' | 'ROLLBACK' | 'UPDATING' | 'unknown';
+  fwVersion?: string;
+  otaState?: OtaState;
+  wifiSsid?: string | null;
+  ip?: string | null;
+  rssi?: number | null;
+  lastGoodVersion?: string | null;
+  reportIntervalSec?: number | null;
+  board?: DeviceBoard;
   trialBootCount?: number;
   blacklistedVersion?: string | null;
   healthCheckPass?: boolean | null;
@@ -80,6 +105,48 @@ export type DeviceStatus = {
 
 /** Informasi diagnostik perangkat yang dikumpulkan dari status + telemetry. */
 export type DeviceMeta = Omit<DeviceStatus, 'ts' | 'status' | 'firmware' | 'uptime'>;
+
+/** Balasan `GET /api/device/status` dari backend. */
+export type DeviceStatusInfo = {
+  ok: boolean;
+  online: boolean;
+  status: 'online' | 'offline';
+  deviceId?: string | null;
+  board?: DeviceBoard | string | null;
+  wifiSsid?: string | null;
+  ip?: string | null;
+  rssi?: number | null;
+  fwVersion?: string | null;
+  firmwareVersion?: string | null;
+  firmware?: string;
+  otaState?: string | null;
+  lastGoodVersion?: string | null;
+  blacklistedVersion?: string | null;
+  reportIntervalSec?: number | null;
+  intervalSec?: number;
+  groupId?: string | null;
+  lastSeen?: string | null;
+  updatedAt?: string;
+  mqttConnected?: boolean;
+};
+
+/** Balasan `GET /api/health`. */
+export type HealthResponse = {
+  status: string;
+  uptime?: number;
+  database?: string;
+  readings?: number;
+  mqtt?: { connected?: boolean };
+  mqttConnected?: boolean;
+  env?: string;
+};
+
+/** Jaringan Wi-Fi hasil pindai SoftAP ESP32. */
+export type WifiNetwork = {
+  ssid: string;
+  rssi?: number;
+  secure?: boolean;
+};
 
 export type Alert = {
   ts: string;

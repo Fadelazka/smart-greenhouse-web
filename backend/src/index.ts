@@ -5,13 +5,14 @@ import { env } from './config/env.js';
 import { db } from './db/client.js';
 import { seedAdminUser } from './db/seed.js';
 import { startMqttBroker, stopMqttBroker } from './mqtt/broker.js';
-import { connectMqttClient, disconnectMqttClient } from './mqtt/handlers.js';
+import { connectMqttClient, disconnectMqttClient, isMqttConnected } from './mqtt/handlers.js';
 import { closeSocket, setupSocket } from './realtime/socket.js';
 import { authRouter } from './routes/auth.routes.js';
 import { controlRouter } from './routes/control.routes.js';
 import { logsRouter } from './routes/logs.routes.js';
 import { sensorRouter } from './routes/sensor.routes.js';
 import { settingsRouter } from './routes/settings.routes.js';
+import { deviceRouter } from './routes/device.routes.js';
 import { weatherRouter } from './routes/weather.routes.js';
 import { bpsRouter } from './routes/bps.routes.js';
 import { bpsStatus } from './services/bps.service.js';
@@ -57,6 +58,8 @@ app.get('/api/health', async (_req, res) => {
     status: 'ok',
     uptime: Math.floor(process.uptime()),
     database: db.usingFallback ? 'in-memory' : 'postgresql',
+    mqtt: { connected: isMqttConnected() },
+    mqttConnected: isMqttConnected(),
     readings,
     thresholds: await getThresholds().catch(() => null),
     // Status fitur opsional ikut dilaporkan agar dashboard bisa menunjukkan apa
@@ -71,6 +74,7 @@ app.use('/api/sensors', sensorRouter);
 app.use('/api/control', controlRouter);
 app.use('/api/logs', logsRouter);
 app.use('/api/settings', settingsRouter);
+app.use('/api/device', deviceRouter);
 app.use('/api/weather', weatherRouter);
 app.use('/api/notifications', notificationRouter);
 // Beranda bersifat publik, jadi router BPS tidak memakai requireAuth.

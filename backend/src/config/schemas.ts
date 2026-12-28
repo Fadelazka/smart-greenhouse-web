@@ -24,6 +24,19 @@ const calibrationSchema = z.object({
 const nullableNumberInRange = (key: keyof typeof SENSOR_RANGE, label: string) =>
   z.union([numberInRange(key, label), z.null()]);
 
+const otaStateSchema = z.enum([
+  'VALID',
+  'TRIAL',
+  'TRIAL_BOOT',
+  'ROLLBACK',
+  'CHECKING',
+  'DOWNLOADING',
+  'UPDATING',
+  'unknown',
+]);
+
+const boardSchema = z.enum(['esp32', 'esp8266']);
+
 export const telemetrySchema = z.object({
   ts: z.string().min(1, 'ts wajib diisi'),
   deviceId: z.string().min(1).max(64),
@@ -40,7 +53,13 @@ export const telemetrySchema = z.object({
   lastReconnectMs: z.coerce.number().finite().min(0).optional(),
   firmwareVersion: z.string().max(64).optional(),
   groupId: z.string().max(64).optional(),
-  otaState: z.enum(['VALID', 'TRIAL_BOOT', 'ROLLBACK', 'UPDATING', 'unknown']).optional(),
+  otaState: otaStateSchema.optional(),
+  wifiSsid: z.string().max(64).nullable().optional(),
+  ip: z.string().max(64).nullable().optional(),
+  fwVersion: z.string().max(64).optional(),
+  lastGoodVersion: z.string().max(64).nullable().optional(),
+  reportIntervalSec: z.coerce.number().int().min(1).max(3600).optional(),
+  board: boardSchema.optional(),
   trialBootCount: z.coerce.number().int().min(0).optional(),
   blacklistedVersion: z.string().max(64).nullable().optional(),
   healthCheckPass: z.boolean().nullable().optional(),
@@ -62,7 +81,14 @@ export const statusSchema = z.object({
   deviceId: z.string().max(64).optional(),
   groupId: z.string().max(64).optional(),
   firmwareVersion: z.string().max(64).optional(),
-  otaState: z.enum(['VALID', 'TRIAL_BOOT', 'ROLLBACK', 'UPDATING', 'unknown']).optional(),
+  fwVersion: z.string().max(64).optional(),
+  otaState: otaStateSchema.optional(),
+  wifiSsid: z.string().max(64).nullable().optional(),
+  ip: z.string().max(64).nullable().optional(),
+  rssi: z.coerce.number().finite().min(-120).max(0).nullable().optional(),
+  lastGoodVersion: z.string().max(64).nullable().optional(),
+  reportIntervalSec: z.coerce.number().int().min(1).max(3600).nullable().optional(),
+  board: boardSchema.optional(),
   trialBootCount: z.coerce.number().int().min(0).optional(),
   blacklistedVersion: z.string().max(64).nullable().optional(),
   healthCheckPass: z.boolean().nullable().optional(),
@@ -83,8 +109,38 @@ export const cmdSchema = z.object({
   mode: z.enum(['auto', 'manual']).optional(),
   overrideUntil: z.coerce.number().int().positive().nullable().optional(),
   restart: z.boolean().optional(),
+  intervalSec: z.union([z.literal(3), z.literal(5), z.literal(10)]).optional(),
+  reportIntervalSec: z.union([z.literal(3), z.literal(5), z.literal(10)]).optional(),
+  otaCheck: z.boolean().optional(),
+  otaAction: z.literal('check').optional(),
+  wifiSetup: z.boolean().optional(),
+  setupMode: z.boolean().optional(),
+  apSsid: z.string().max(64).optional(),
   issuedBy: z.string().max(64).optional(),
 });
+
+/**
+ * Body `POST /api/device/interval`. Menerima `intervalSec` (utama) maupun alias
+ * `reportIntervalSec` / `interval`, lalu membatasi hasilnya tepat ke 3, 5, atau 10.
+ * Field lain (mis. password) otomatis dibuang oleh Zod dan tidak pernah diteruskan.
+ */
+export const intervalUpdateSchema = z.preprocess(
+  (raw) => {
+    if (raw && typeof raw === 'object') {
+      const obj = raw as Record<string, unknown>;
+      return { intervalSec: obj.intervalSec ?? obj.reportIntervalSec ?? obj.interval };
+    }
+    return { intervalSec: undefined };
+  },
+  z.object({
+    intervalSec: z.coerce
+      .number()
+      .refine((v) => v === 3 || v === 5 || v === 10, {
+        message: 'intervalSec harus salah satu dari 3, 5, atau 10 detik',
+      })
+      .transform((v) => v as 3 | 5 | 10),
+  }),
+);
 
 export const configSchema = z.object({
   thresholds: z.object({

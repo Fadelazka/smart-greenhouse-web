@@ -40,6 +40,19 @@ export type DeviceMode = 'auto' | 'manual';
 
 export type ActuatorState = 'on' | 'off' | 'auto';
 
+/** State OTA: mencakup konvensi firmware baru maupun field lama (backward-compatible). */
+export type OtaState =
+  | 'VALID'
+  | 'TRIAL'
+  | 'TRIAL_BOOT'
+  | 'ROLLBACK'
+  | 'CHECKING'
+  | 'DOWNLOADING'
+  | 'UPDATING'
+  | 'unknown';
+
+export type DeviceBoard = 'esp32' | 'esp8266';
+
 export type ActuatorCommand = {
   pump?: ActuatorState;
   fan?: ActuatorState;
@@ -64,7 +77,13 @@ export type TelemetryPayload = {
   lastReconnectMs?: number;
   firmwareVersion?: string;
   groupId?: string;
-  otaState?: 'VALID' | 'TRIAL_BOOT' | 'ROLLBACK' | 'UPDATING' | 'unknown';
+  otaState?: OtaState;
+  wifiSsid?: string | null;
+  ip?: string | null;
+  fwVersion?: string;
+  lastGoodVersion?: string | null;
+  reportIntervalSec?: number;
+  board?: DeviceBoard;
   trialBootCount?: number;
   blacklistedVersion?: string | null;
   healthCheckPass?: boolean | null;
@@ -83,7 +102,14 @@ export type StatusPayload = {
   deviceId?: string;
   groupId?: string;
   firmwareVersion?: string;
-  otaState?: 'VALID' | 'TRIAL_BOOT' | 'ROLLBACK' | 'UPDATING' | 'unknown';
+  fwVersion?: string;
+  otaState?: OtaState;
+  wifiSsid?: string | null;
+  ip?: string | null;
+  rssi?: number | null;
+  lastGoodVersion?: string | null;
+  reportIntervalSec?: number | null;
+  board?: DeviceBoard;
   trialBootCount?: number;
   blacklistedVersion?: string | null;
   healthCheckPass?: boolean | null;
@@ -103,6 +129,16 @@ export type CmdPayload = ActuatorCommand & {
   /** Override manual expire di detik ke berapa (epoch ms). Setelah itu ESP32 kembali ke auto. */
   overrideUntil?: number | null;
   restart?: boolean;
+  /** Perintah ubah interval laporan (detik). `reportIntervalSec` dikirim sebagai alias sinkron. */
+  intervalSec?: 3 | 5 | 10;
+  reportIntervalSec?: 3 | 5 | 10;
+  /** Perintah langsung memeriksa manifest Pull OTA. */
+  otaCheck?: boolean;
+  otaAction?: 'check';
+  /** Perintah membuka SoftAP portal setup Wi-Fi. */
+  wifiSetup?: boolean;
+  setupMode?: boolean;
+  apSsid?: string;
   issuedBy?: string;
 };
 
