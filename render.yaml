@@ -1,0 +1,30 @@
+services:
+  - type: web
+    name: smart-greenhouse-backend
+    runtime: docker
+    plan: free
+    branch: main
+    autoDeploy: true
+    region: singapore
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: MQTT_BROKER_ENABLED
+        value: "false"
+      - key: TELEGRAM_ENABLED
+        value: "false"
+      - key: MQTT_URL
+        value: mqtts://w6ac6120.aka.ap-southeast-1.emqxsl.com:8883
+      - key: SUPABASE_DB_URL
+        sync: false
+      - key: MQTT_USERNAME
+        sync: false
+      - key: MQTT_PASSWORD
+        sync: false
+      - key: CORS_ORIGIN
+        sync: false
+      - key: JWT_SECRET
+        sync: false
